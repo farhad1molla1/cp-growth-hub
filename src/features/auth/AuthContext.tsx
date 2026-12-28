@@ -18,6 +18,14 @@ import {
 } from 'react';
 import { getFirebaseClient, type FirebaseClient } from '../../lib/firebase/client';
 import {
+  acceptInvitation,
+  issueMemberInvitation,
+  listTeamInvitations,
+  revokeInvitation,
+  type IssueInvitationResult,
+} from '../invitations/service';
+import type { InvitationRecord } from '../invitations/validation';
+import {
   fetchTeamMembership,
   resolveAccessState,
   type AccessState,
@@ -33,6 +41,13 @@ export interface AuthContextValue {
   signOut: () => Promise<void>;
   resendVerificationEmail: () => Promise<void>;
   refreshVerificationStatus: () => Promise<void>;
+  acceptTeamInvitation: (inviteId: string) => Promise<void>;
+  loadTeamInvitations: () => Promise<InvitationRecord[]>;
+  createMemberInvitation: (
+    email: string,
+    expiresInDays: number,
+  ) => Promise<IssueInvitationResult>;
+  revokeTeamInvitation: (inviteId: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -209,12 +224,71 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('loading');
     try {
       await reload(currentUser);
+      // Force-refresh ID token so Firestore Security Rules immediately see updated email_verified claim.
+      await currentUser.getIdToken(true);
       await resolveForUser(client.auth.currentUser);
     } catch (error) {
       setErrorMessage(formatAuthError(error));
       setStatus('error');
     }
   }, [resolveForUser]);
+
+  const acceptTeamInvitation = useCallback(
+    async (inviteId: string) => {
+      const client = clientRef.current;
+      const currentUser = client?.auth.currentUser;
+      if (!client || !currentUser) {
+        throw new Error('Sign in with your verified email before accepting an invitation.');
+      }
+      await acceptInvitation(client.db, {
+        inviteId,
+        uid: currentUser.uid,
+        email: currentUser.email,
+        emailVerified: currentUser.emailVerified,
+      });
+      await resolveForUser(currentUser);
+    },
+    [resolveForUser],
+  );
+
+  const loadTeamInvitations = useCallback(async () => {
+    const client = clientRef.current;
+    if (!client || access.state !== 'active-member' || access.role !== 'admin') {
+      throw new Error('Admin authorization is required to view invitations.');
+    }
+    return listTeamInvitations(client.db, access.teamId);
+  }, [access]);
+
+  const createMemberInvitation = useCallback(
+    async (email: string, expiresInDays: number) => {
+      const client = clientRef.current;
+      if (!client || access.state !== 'active-member' || access.role !== 'admin') {
+        throw new Error('Admin authorization is required to issue invitations.');
+      }
+      return issueMemberInvitation(client.db, {
+        teamId: access.teamId,
+        adminUid: access.uid,
+        email,
+        expiresInDays,
+      });
+    },
+    [access],
+  );
+
+  const revokeTeamInvitation = useCallback(
+    async (inviteId: string) => {
+      const client = clientRef.current;
+      if (!client || access.state !== 'active-member' || access.role !== 'admin') {
+        throw new Error('Admin authorization is required to revoke invitations.');
+      }
+      await revokeInvitation(client.db, {
+        teamId: access.teamId,
+        adminUid: access.uid,
+        inviteId,
+      });
+    },
+    [access],
+  );
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -225,6 +299,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut,
       resendVerificationEmail,
       refreshVerificationStatus,
+      acceptTeamInvitation,
+      loadTeamInvitations,
+      createMemberInvitation,
+      revokeTeamInvitation,
     }),
     [
       status,
@@ -234,6 +312,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut,
       resendVerificationEmail,
       refreshVerificationStatus,
+      acceptTeamInvitation,
+      loadTeamInvitations,
+      createMemberInvitation,
+      revokeTeamInvitation,
     ],
   );
 
