@@ -1,4 +1,4 @@
-name: CI (Stage 1 — Rules & Security Proof)
+name: CI (Stage 2 — Rules, Auth Emulator & Frontend)
 
 on:
   push:
@@ -16,8 +16,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  security-rules-proof:
-    name: Typecheck, Audit & Firestore Rules Emulator
+  verify:
+    name: Typecheck, Audit, Tests & Build
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -43,11 +43,23 @@ jobs:
       - name: Dependency security audit
         run: npm audit
 
+      - name: Typecheck frontend
+        run: npm run typecheck
+
       - name: Typecheck rules test suite
         run: npm run typecheck:tests
 
-      - name: Install Firebase CLI for local Emulator
+      - name: Run unit tests
+        run: npm run test:unit
+
+      - name: Install Firebase CLI for local Emulators
         run: npm install --global firebase-tools
+
+      - name: Run Auth & Firestore Emulator integration tests (offline demo project)
+        run: npm run test:auth-emulator
 
       - name: Run H5 Firestore Rules Emulator tests (offline demo project)
         run: npm run test:rules
+
+      - name: Build production bundle
+        run: npm run build

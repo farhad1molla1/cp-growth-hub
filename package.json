@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "typecheck:tests": "tsc -p tsconfig.rules-test.json --noEmit",
     "test:unit": "vitest run --config vitest.unit.config.ts",
+    "test:auth-emulator": "firebase emulators:exec --only auth,firestore --project demo-cp-growth-hub \"vitest run --config vitest.auth-emulator.config.ts\"",
     "test:rules": "firebase emulators:exec --only firestore --project demo-cp-growth-hub \"vitest run\"",
     "test:rules:raw": "vitest run"
   },
