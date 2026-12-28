@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { StatePanel } from '../../components/ui/StatePanel';
+import { IndividualPracticeView } from '../practice/IndividualPracticeView';
 
 type ArenaTab = 'individual' | 'team';
 
@@ -51,11 +52,7 @@ export function ArenaView() {
         aria-labelledby={activeTab === 'individual' ? 'tab-individual' : 'tab-team'}
       >
         {activeTab === 'individual' ? (
-          <StatePanel
-            kind="empty"
-            title="No individual practice sessions loaded"
-            description="Individual Practice sessions are strictly private and owner-only (including excluded from Team Admin access). Session creation and tracking will be enabled after authentication is integrated."
-          />
+          <IndividualPracticeView />
         ) : (
           <StatePanel
             kind="empty"
