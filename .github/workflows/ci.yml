@@ -1,0 +1,53 @@
+name: CI (Stage 1 — Rules & Security Proof)
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  security-rules-proof:
+    name: Typecheck, Audit & Firestore Rules Emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install dependencies from lockfile
+        run: npm ci
+
+      - name: Dependency security audit
+        run: npm audit
+
+      - name: Typecheck rules test suite
+        run: npm run typecheck:tests
+
+      - name: Install Firebase CLI for local Emulator
+        run: npm install --global firebase-tools
+
+      - name: Run H5 Firestore Rules Emulator tests (offline demo project)
+        run: npm run test:rules
