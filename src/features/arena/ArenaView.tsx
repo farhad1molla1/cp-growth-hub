@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { StatePanel } from '../../components/ui/StatePanel';
 import { IndividualPracticeView } from '../practice/IndividualPracticeView';
+import { TeamPracticeView } from '../practice/TeamPracticeView';
 
 type ArenaTab = 'individual' | 'team';
 
@@ -54,11 +54,7 @@ export function ArenaView() {
         {activeTab === 'individual' ? (
           <IndividualPracticeView />
         ) : (
-          <StatePanel
-            kind="empty"
-            title="No team practice sessions loaded"
-            description="Team Practice sessions are team-owned and visible only to active team members. The session creator or Admin may edit the shared problem list; participants update only their own shared status."
-          />
+          <TeamPracticeView />
         )}
       </div>
     </div>
