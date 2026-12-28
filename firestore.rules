@@ -1,0 +1,666 @@
+rules_version = '2';
+
+// ===============================================================
+// CP Growth Hub — Cloud Firestore Security Rules (v0.1 Prototype)
+// ===============================================================
+// Authoritative specs:
+//   - H3: CP_Growth_Hub_H3_Data_Access_Matrix_v1.0.md
+//   - H5: CP_Growth_Hub_H5_Bootstrap_Invitation_Design_v1.0.md
+//
+// Security invariants:
+//   1. Default deny on all unspecified paths (no wildcard allow).
+//   2. Admin bootstrap is strictly operator-run out-of-band; clients
+//      cannot create teams/{teamId} or create/promote any teamMembers
+//      document with role == 'admin'.
+//   3. Verified email (email_verified == true) + normalized email match
+//      is mandatory for non-admin invitation get and acceptance.
+//   4. v0.1 invitations grant role == 'member' ONLY.
+//   5. Atomic invitation acceptance uses exists/get/existsAfter/getAfter
+//      so neither half of the batch/transaction can succeed alone.
+//   6. Personal sessions are strictly owner-only (Admins have NO access).
+//   7. Strict field allowlists, types, size limits, immutable fields,
+//      server timestamps (request.time), and schemaVersion == 1.
+//
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users/{uid} (PERSONAL)
+//   - uid: string (required, immutable, == uid)
+//   - displayName: string (required, 1-80 chars)
+//   - emailNormalized: string (required, immutable, <= 254 chars, lowercase)
+//   - createdAt: timestamp (required, immutable, == request.time on create)
+//   - updatedAt: timestamp (required, == request.time)
+//   - schemaVersion: int (required, immutable, == 1)
+//
+// Collection: teams/{teamId} (TEAM)
+//   - teamId: string (required, immutable, == teamId)
+//   - name: string (required, 1-80 chars)
+//   - createdBy: string (required, immutable, 1-128 chars)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required, == request.time)
+//   - schemaVersion: int (required, immutable, == 1)
+//
+// Collection: teamMembers/{memberUid} (TEAM / SYSTEM)
+//   - uid: string (required, immutable, == memberUid)
+//   - teamId: string (required, immutable, 1-128 chars)
+//   - role: string (required, immutable, 'admin' | 'member')
+//   - status: string (required, 'active' | 'removed')
+//   - joinedAt: timestamp (required, immutable, == request.time on create)
+//   - invitationId: string (optional on bootstrap, required on accept, immutable, 1-128 chars)
+//   - updatedAt: timestamp (required, == request.time)
+//   - schemaVersion: int (required, immutable, == 1)
+//
+// Collection: invitations/{inviteId} (SYSTEM)
+//   - teamId: string (required, immutable, 1-128 chars)
+//   - emailNormalized: string (required, immutable, lowercase email, 3-254 chars)
+//   - role: string (required, immutable, == 'member')
+//   - status: string (required, 'pending' | 'used' | 'revoked')
+//   - expiresAt: timestamp (required, immutable, > request.time on create)
+//   - createdBy: string (required, immutable, == request.auth.uid on create)
+//   - createdAt: timestamp (required, immutable, == request.time on create)
+//   - usedBy: string | null (required, null on create)
+//   - usedAt: timestamp | null (required, null on create)
+//   - revokedBy: string | null (required, null on create)
+//   - revokedAt: timestamp | null (required, null on create)
+//   - schemaVersion: int (required, immutable, == 1)
+//
+// Collection: users/{uid}/individualSessions/{sessionId} (PERSONAL)
+//   - ownerUid: string (required, immutable, == uid)
+//   - title: string (required, 1-120 chars)
+//   - status: string (required, 'planned' | 'active' | 'completed' | 'archived')
+//   - outcome: string (required, 0-500 chars)
+//   - createdAt: timestamp (required, immutable, == request.time on create)
+//   - updatedAt: timestamp (required, == request.time)
+//   - completedAt: timestamp | null (required)
+//   - schemaVersion: int (required, immutable, == 1)
+//
+// Subcollection: users/{uid}/individualSessions/{sessionId}/problems/{problemId} (PERSONAL)
+//   - title: string (required, 1-160 chars)
+//   - url: string (optional, 0-500 chars, empty or http(s)://)
+//   - status: string (required, 'todo' | 'attempting' | 'solved' | 'skipped')
+//   - order: int (required, >= 0)
+//   - updatedAt: timestamp (required, == request.time)
+//
+// Collection: teams/{teamId}/sessions/{sessionId} (TEAM)
+//   - teamId: string (required, immutable, == teamId)
+//   - createdBy: string (required, immutable, == request.auth.uid on create)
+//   - title: string (required, 1-120 chars)
+//   - status: string (required, 'scheduled' | 'active' | 'completed' | 'cancelled')
+//   - outcome: string (required, 0-500 chars)
+//   - scheduledStartAt: timestamp | null (required)
+//   - startedAt: timestamp | null (required)
+//   - completedAt: timestamp | null (required)
+//   - createdAt: timestamp (required, immutable, == request.time on create)
+//   - updatedAt: timestamp (required, == request.time)
+//   - schemaVersion: int (required, immutable, == 1)
+//
+// Subcollection: teams/{teamId}/sessions/{sessionId}/problems/{problemId} (TEAM)
+//   - title: string (required, 1-160 chars)
+//   - url: string (optional, 0-500 chars, empty or http(s)://)
+//   - order: int (required, >= 0)
+//   - addedBy: string (required, immutable, == request.auth.uid on create)
+//   - createdAt: timestamp (required, immutable, == request.time on create)
+//   - updatedAt: timestamp (required, == request.time)
+//
+// Subcollection: teams/{teamId}/sessions/{sessionId}/participants/{participantUid} (TEAM)
+//   - uid: string (required, immutable, == participantUid)
+//   - status: string (required, 'joined' | 'solving' | 'solved' | 'stuck' | 'left')
+//   - joinedAt: timestamp (required, immutable, == request.time on create)
+//   - updatedAt: timestamp (required, == request.time)
+//
+// Collection: auditLogs/{logId} (SYSTEM)
+//   - teamId: string (required, 1-128 chars)
+//   - actorUid: string (required, == request.auth.uid)
+//   - action: string (required, allowed enum)
+//   - targetType: string (required, 1-40 chars)
+//   - targetId: string (required, 1-128 chars)
+//   - createdAt: timestamp (required, == request.time)
+//   - schemaVersion: int (required, == 1)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------------------------------------------------------
+    // Core Auth & Membership Helpers
+    // ---------------------------------------------------------------
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string;
+    }
+
+    function normalizedAuthEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function memberDocPath(uid) {
+      return /databases/$(database)/documents/teamMembers/$(uid);
+    }
+
+    function invitationDocPath(inviteId) {
+      return /databases/$(database)/documents/invitations/$(inviteId);
+    }
+
+    function sessionDocPath(teamId, sessionId) {
+      return /databases/$(database)/documents/teams/$(teamId)/sessions/$(sessionId);
+    }
+
+    function isActiveMember(teamId) {
+      return isSignedIn()
+        && exists(memberDocPath(request.auth.uid))
+        && get(memberDocPath(request.auth.uid)).data.teamId == teamId
+        && get(memberDocPath(request.auth.uid)).data.status == 'active';
+    }
+
+    function isTeamAdmin(teamId) {
+      return isActiveMember(teamId)
+        && get(memberDocPath(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isAnyActiveMember() {
+      return isSignedIn()
+        && exists(memberDocPath(request.auth.uid))
+        && get(memberDocPath(request.auth.uid)).data.status == 'active';
+    }
+
+    function canManageTeamSession(teamId, sessionId) {
+      return isTeamAdmin(teamId)
+        || (exists(sessionDocPath(teamId, sessionId))
+            && get(sessionDocPath(teamId, sessionId)).data.createdBy == request.auth.uid);
+    }
+
+    // ---------------------------------------------------------------
+    // Generic Validation Helpers
+    // ---------------------------------------------------------------
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string
+        && val.size() >= minLen
+        && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data)
+        || isValidString(data[field], minLen, maxLen);
+    }
+
+    function isValidOptionalUrl(data, field, maxLen) {
+      return !(field in data)
+        || (data[field] is string
+            && data[field].size() <= maxLen
+            && (data[field].size() == 0
+                || data[field].matches('^https://.*')
+                || data[field].matches('^http://.*')));
+    }
+
+    function isValidNormalizedEmail(email) {
+      return email is string
+        && email.size() >= 3
+        && email.size() <= 254
+        && email == email.lower()
+        && email.matches('^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$');
+    }
+
+    function isValidTimestampOrNull(val) {
+      return val == null || val is timestamp;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function onlyChangedFields(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    // ---------------------------------------------------------------
+    // Domain Validators (invoked in BOTH create and update rules)
+    // ---------------------------------------------------------------
+
+    function isValidUser(data, uid) {
+      let required = [
+        'uid', 'displayName', 'emailNormalized',
+        'createdAt', 'updatedAt', 'schemaVersion'
+      ];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(required)
+        && data.uid is string && data.uid == uid
+        && isValidString(data.displayName, 1, 80)
+        && data.emailNormalized is string
+        && data.emailNormalized.size() <= 254
+        && data.emailNormalized == data.emailNormalized.lower()
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.schemaVersion is int && data.schemaVersion == 1;
+    }
+
+    function isValidTeam(data, teamId) {
+      let required = [
+        'teamId', 'name', 'createdBy',
+        'createdAt', 'updatedAt', 'schemaVersion'
+      ];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(required)
+        && data.teamId is string && data.teamId == teamId
+        && isValidString(data.name, 1, 80)
+        && isValidString(data.createdBy, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.schemaVersion is int && data.schemaVersion == 1;
+    }
+
+    function isValidTeamMember(data, memberUid) {
+      let required = [
+        'uid', 'teamId', 'role', 'status',
+        'joinedAt', 'updatedAt', 'schemaVersion'
+      ];
+      let allowed = [
+        'uid', 'teamId', 'role', 'status',
+        'joinedAt', 'invitationId', 'updatedAt', 'schemaVersion'
+      ];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(allowed)
+        && data.uid is string && data.uid == memberUid
+        && isValidString(data.teamId, 1, 128)
+        && data.role in ['admin', 'member']
+        && data.status in ['active', 'removed']
+        && data.joinedAt is timestamp
+        && isValidOptionalString(data, 'invitationId', 1, 128)
+        && data.updatedAt is timestamp
+        && data.schemaVersion is int && data.schemaVersion == 1;
+    }
+
+    function isValidInvitation(data) {
+      let required = [
+        'teamId', 'emailNormalized', 'role', 'status', 'expiresAt',
+        'createdBy', 'createdAt', 'usedBy', 'usedAt',
+        'revokedBy', 'revokedAt', 'schemaVersion'
+      ];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(required)
+        && isValidString(data.teamId, 1, 128)
+        && isValidNormalizedEmail(data.emailNormalized)
+        && data.role == 'member'
+        && data.status in ['pending', 'used', 'revoked']
+        && data.expiresAt is timestamp
+        && isValidString(data.createdBy, 1, 128)
+        && data.createdAt is timestamp
+        && (data.usedBy == null || isValidString(data.usedBy, 1, 128))
+        && isValidTimestampOrNull(data.usedAt)
+        && (data.revokedBy == null || isValidString(data.revokedBy, 1, 128))
+        && isValidTimestampOrNull(data.revokedAt)
+        && data.schemaVersion is int && data.schemaVersion == 1;
+    }
+
+    function isValidInviteAcceptanceForMember(inviteId, teamId) {
+      let invitePath = invitationDocPath(inviteId);
+      return exists(invitePath)
+        && get(invitePath).data.status == 'pending'
+        && get(invitePath).data.role == 'member'
+        && get(invitePath).data.teamId == teamId
+        && get(invitePath).data.emailNormalized == normalizedAuthEmail()
+        && get(invitePath).data.expiresAt > request.time
+        && existsAfter(invitePath)
+        && getAfter(invitePath).data.status == 'used'
+        && getAfter(invitePath).data.usedBy == request.auth.uid
+        && getAfter(invitePath).data.usedAt == request.time;
+    }
+
+    function isValidInviteAcceptUpdate(inviteId) {
+      let newMemberPath = memberDocPath(request.auth.uid);
+      return isVerifiedEmail()
+        && resource.data.status == 'pending'
+        && resource.data.emailNormalized == normalizedAuthEmail()
+        && resource.data.role == 'member'
+        && resource.data.expiresAt > request.time
+        && onlyChangedFields(['status', 'usedBy', 'usedAt'])
+        && request.resource.data.status == 'used'
+        && request.resource.data.usedBy == request.auth.uid
+        && request.resource.data.usedAt == request.time
+        && !exists(newMemberPath)
+        && existsAfter(newMemberPath)
+        && getAfter(newMemberPath).data.uid == request.auth.uid
+        && getAfter(newMemberPath).data.teamId == resource.data.teamId
+        && getAfter(newMemberPath).data.role == 'member'
+        && getAfter(newMemberPath).data.status == 'active'
+        && getAfter(newMemberPath).data.invitationId == inviteId
+        && getAfter(newMemberPath).data.joinedAt == request.time
+        && getAfter(newMemberPath).data.updatedAt == request.time
+        && getAfter(newMemberPath).data.schemaVersion == 1;
+    }
+
+    function isValidInviteRevokeUpdate() {
+      return isTeamAdmin(resource.data.teamId)
+        && resource.data.status == 'pending'
+        && onlyChangedFields(['status', 'revokedBy', 'revokedAt'])
+        && request.resource.data.status == 'revoked'
+        && request.resource.data.revokedBy == request.auth.uid
+        && request.resource.data.revokedAt == request.time;
+    }
+
+    function isValidIndividualSession(data, uid) {
+      let required = [
+        'ownerUid', 'title', 'status', 'outcome',
+        'createdAt', 'updatedAt', 'completedAt', 'schemaVersion'
+      ];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(required)
+        && data.ownerUid is string && data.ownerUid == uid
+        && isValidString(data.title, 1, 120)
+        && data.status in ['planned', 'active', 'completed', 'archived']
+        && isValidString(data.outcome, 0, 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidTimestampOrNull(data.completedAt)
+        && data.schemaVersion is int && data.schemaVersion == 1;
+    }
+
+    function isValidIndividualProblem(data) {
+      let required = ['title', 'status', 'order', 'updatedAt'];
+      let allowed = ['title', 'url', 'status', 'order', 'updatedAt'];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(allowed)
+        && isValidString(data.title, 1, 160)
+        && isValidOptionalUrl(data, 'url', 500)
+        && data.status in ['todo', 'attempting', 'solved', 'skipped']
+        && data.order is int && data.order >= 0
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTeamSession(data, teamId) {
+      let required = [
+        'teamId', 'createdBy', 'title', 'status', 'outcome',
+        'scheduledStartAt', 'startedAt', 'completedAt',
+        'createdAt', 'updatedAt', 'schemaVersion'
+      ];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(required)
+        && data.teamId is string && data.teamId == teamId
+        && isValidString(data.createdBy, 1, 128)
+        && isValidString(data.title, 1, 120)
+        && data.status in ['scheduled', 'active', 'completed', 'cancelled']
+        && isValidString(data.outcome, 0, 500)
+        && isValidTimestampOrNull(data.scheduledStartAt)
+        && isValidTimestampOrNull(data.startedAt)
+        && isValidTimestampOrNull(data.completedAt)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.schemaVersion is int && data.schemaVersion == 1;
+    }
+
+    function isValidTeamProblem(data) {
+      let required = ['title', 'order', 'addedBy', 'createdAt', 'updatedAt'];
+      let allowed = ['title', 'url', 'order', 'addedBy', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(allowed)
+        && isValidString(data.title, 1, 160)
+        && isValidOptionalUrl(data, 'url', 500)
+        && data.order is int && data.order >= 0
+        && isValidString(data.addedBy, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidParticipant(data, participantUid) {
+      let required = ['uid', 'status', 'joinedAt', 'updatedAt'];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(required)
+        && data.uid is string && data.uid == participantUid
+        && data.status in ['joined', 'solving', 'solved', 'stuck', 'left']
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      let required = [
+        'teamId', 'actorUid', 'action', 'targetType',
+        'targetId', 'createdAt', 'schemaVersion'
+      ];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(required)
+        && isValidString(data.teamId, 1, 128)
+        && isValidString(data.actorUid, 1, 128)
+        && data.action in [
+          'invitation_created',
+          'invitation_revoked',
+          'member_removed',
+          'team_settings_updated',
+          'session_deleted'
+        ]
+        && isValidString(data.targetType, 1, 40)
+        && isValidString(data.targetId, 1, 128)
+        && data.createdAt is timestamp
+        && data.schemaVersion is int && data.schemaVersion == 1;
+    }
+
+    // ---------------------------------------------------------------
+    // 1. users/{uid} — PERSONAL (owner-only, no role/teamId fields)
+    // ---------------------------------------------------------------
+    match /users/{uid} {
+      allow get: if isSignedIn() && request.auth.uid == uid;
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && request.auth.uid == uid
+        && isValidUser(request.resource.data, uid)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && (!('email' in request.auth.token)
+            || request.auth.token.email == null
+            || request.resource.data.emailNormalized == request.auth.token.email.lower());
+
+      allow update: if isSignedIn()
+        && request.auth.uid == uid
+        && isValidUser(request.resource.data, uid)
+        && onlyChangedFields(['displayName', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+
+      // Private Individual Practice sessions (Admin has NO access)
+      match /individualSessions/{sessionId} {
+        allow read: if isAnyActiveMember() && request.auth.uid == uid;
+
+        allow create: if isAnyActiveMember()
+          && request.auth.uid == uid
+          && isValidIndividualSession(request.resource.data, uid)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if isAnyActiveMember()
+          && request.auth.uid == uid
+          && isValidIndividualSession(request.resource.data, uid)
+          && areImmutableFieldsUnchanged(['ownerUid', 'createdAt', 'schemaVersion'])
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if isAnyActiveMember() && request.auth.uid == uid;
+
+        match /problems/{problemId} {
+          allow read: if isAnyActiveMember() && request.auth.uid == uid;
+
+          allow create: if isAnyActiveMember()
+            && request.auth.uid == uid
+            && isValidIndividualProblem(request.resource.data)
+            && request.resource.data.updatedAt == request.time;
+
+          allow update: if isAnyActiveMember()
+            && request.auth.uid == uid
+            && isValidIndividualProblem(request.resource.data)
+            && request.resource.data.updatedAt == request.time;
+
+          allow delete: if isAnyActiveMember() && request.auth.uid == uid;
+        }
+      }
+    }
+
+    // ---------------------------------------------------------------
+    // 2. teams/{teamId} — TEAM (no client create or delete)
+    // ---------------------------------------------------------------
+    match /teams/{teamId} {
+      allow get: if isActiveMember(teamId);
+      allow list: if false;
+      allow create: if false; // Operator-run out-of-band bootstrap only
+
+      allow update: if isTeamAdmin(teamId)
+        && isValidTeam(request.resource.data, teamId)
+        && onlyChangedFields(['name', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+
+      // Shared Team Practice sessions
+      match /sessions/{sessionId} {
+        allow read: if isActiveMember(teamId);
+
+        allow create: if isActiveMember(teamId)
+          && isValidTeamSession(request.resource.data, teamId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.status in ['scheduled', 'active']
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if isActiveMember(teamId)
+          && (resource.data.createdBy == request.auth.uid || isTeamAdmin(teamId))
+          && isValidTeamSession(request.resource.data, teamId)
+          && areImmutableFieldsUnchanged(['teamId', 'createdBy', 'createdAt', 'schemaVersion'])
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if isTeamAdmin(teamId);
+
+        match /problems/{problemId} {
+          allow read: if isActiveMember(teamId);
+
+          allow create: if isActiveMember(teamId)
+            && canManageTeamSession(teamId, sessionId)
+            && isValidTeamProblem(request.resource.data)
+            && request.resource.data.addedBy == request.auth.uid
+            && request.resource.data.createdAt == request.time
+            && request.resource.data.updatedAt == request.time;
+
+          allow update: if isActiveMember(teamId)
+            && canManageTeamSession(teamId, sessionId)
+            && isValidTeamProblem(request.resource.data)
+            && areImmutableFieldsUnchanged(['addedBy', 'createdAt'])
+            && request.resource.data.updatedAt == request.time;
+
+          allow delete: if isActiveMember(teamId)
+            && canManageTeamSession(teamId, sessionId);
+        }
+
+        match /participants/{participantUid} {
+          allow read: if isActiveMember(teamId);
+
+          allow create: if isActiveMember(teamId)
+            && request.auth.uid == participantUid
+            && isValidParticipant(request.resource.data, participantUid)
+            && request.resource.data.joinedAt == request.time
+            && request.resource.data.updatedAt == request.time;
+
+          allow update: if isActiveMember(teamId)
+            && request.auth.uid == participantUid
+            && isValidParticipant(request.resource.data, participantUid)
+            && areImmutableFieldsUnchanged(['uid', 'joinedAt'])
+            && request.resource.data.updatedAt == request.time;
+
+          allow delete: if false;
+        }
+      }
+    }
+
+    // ---------------------------------------------------------------
+    // 3. teamMembers/{memberUid} — Authoritative role/membership
+    // ---------------------------------------------------------------
+    match /teamMembers/{memberUid} {
+      // Allow self-get even when doc does not yet exist (short-circuits before resource.data)
+      allow get: if (isSignedIn() && request.auth.uid == memberUid)
+        || (resource != null && isActiveMember(resource.data.teamId));
+
+      // Queries must filter where('teamId', '==', myTeamId)
+      allow list: if isActiveMember(resource.data.teamId);
+
+      // Invite-acceptance path ONLY; never role == 'admin'
+      allow create: if isVerifiedEmail()
+        && request.auth.uid == memberUid
+        && isValidTeamMember(request.resource.data, memberUid)
+        && request.resource.data.role == 'member'
+        && request.resource.data.status == 'active'
+        && request.resource.data.joinedAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && ('invitationId' in request.resource.data)
+        && isValidInviteAcceptanceForMember(
+             request.resource.data.invitationId,
+             request.resource.data.teamId
+           );
+
+      // Admin removal of active member ONLY (never admin, never role change)
+      allow update: if isTeamAdmin(resource.data.teamId)
+        && isValidTeamMember(request.resource.data, memberUid)
+        && resource.data.role == 'member'
+        && resource.data.status == 'active'
+        && request.resource.data.status == 'removed'
+        && onlyChangedFields(['status', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------------
+    // 4. invitations/{inviteId} — SYSTEM (member role only)
+    // ---------------------------------------------------------------
+    match /invitations/{inviteId} {
+      allow get: if isTeamAdmin(resource.data.teamId)
+        || (isVerifiedEmail() && resource.data.emailNormalized == normalizedAuthEmail());
+
+      // Non-admins have NO list permission; Admin queries must filter where('teamId', '==', myTeamId)
+      allow list: if isTeamAdmin(resource.data.teamId);
+
+      allow create: if isTeamAdmin(request.resource.data.teamId)
+        && isValidInvitation(request.resource.data)
+        && request.resource.data.role == 'member'
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.expiresAt > request.time
+        && request.resource.data.usedBy == null
+        && request.resource.data.usedAt == null
+        && request.resource.data.revokedBy == null
+        && request.resource.data.revokedAt == null;
+
+      allow update: if isValidInvitation(request.resource.data)
+        && (isValidInviteAcceptUpdate(inviteId) || isValidInviteRevokeUpdate());
+
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------------
+    // 5. auditLogs/{logId} — SYSTEM (append-only Admin metadata log)
+    // ---------------------------------------------------------------
+    match /auditLogs/{logId} {
+      // Queries must filter where('teamId', '==', myTeamId)
+      allow read: if isTeamAdmin(resource.data.teamId);
+
+      allow create: if isTeamAdmin(request.resource.data.teamId)
+        && isValidAuditLog(request.resource.data)
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------------
+    // Default deny for all unspecified / deferred paths
+    // ---------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
