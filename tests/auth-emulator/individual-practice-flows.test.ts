@@ -15,8 +15,11 @@ import {
 } from 'firebase/auth';
 import {
   Timestamp,
+  collection,
   connectFirestoreEmulator,
   doc,
+  getDoc,
+  getDocs,
   initializeFirestore,
   memoryLocalCache,
   serverTimestamp,
@@ -203,6 +206,51 @@ describe('Milestone 4: Individual Practice & strict owner-only privacy (Emulator
 
     await deleteIndividualSession(db, ownerUid, sessionId);
     expect(await listIndividualSessions(db, ownerUid)).toHaveLength(0);
+  });
+
+  it('deletes all nested problem documents before removing the parent session', async () => {
+    const ownerUid = await verifyUserInEmulator('cascade-owner@example.test');
+    await seedTeamMember(ownerUid, 'member', 'active');
+
+    const sessionId = await createIndividualSession(db, ownerUid, {
+      title: 'Session With Nested Problems',
+      status: 'active',
+    });
+    await createIndividualProblem(db, ownerUid, sessionId, {
+      title: 'Nested Problem 1',
+      order: 0,
+    });
+    await createIndividualProblem(db, ownerUid, sessionId, {
+      title: 'Nested Problem 2',
+      order: 1,
+    });
+    await createIndividualProblem(db, ownerUid, sessionId, {
+      title: 'Nested Problem 3',
+      order: 2,
+    });
+
+    await deleteIndividualSession(db, ownerUid, sessionId);
+
+    // Verify directly (bypassing rules) that zero orphaned nested docs remain.
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const adminDb = ctx.firestore();
+      const parentSnap = await getDoc(
+        doc(adminDb, 'users', ownerUid, 'individualSessions', sessionId),
+      );
+      expect(parentSnap.exists()).toBe(false);
+
+      const nestedSnap = await getDocs(
+        collection(
+          adminDb,
+          'users',
+          ownerUid,
+          'individualSessions',
+          sessionId,
+          'problems',
+        ),
+      );
+      expect(nestedSnap.size).toBe(0);
+    });
   });
 
   it('rejects malformed session/problem data before writing', async () => {

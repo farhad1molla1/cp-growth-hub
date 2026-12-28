@@ -10,6 +10,7 @@ import {
   query,
   serverTimestamp,
   updateDoc,
+  writeBatch,
   type Firestore,
 } from 'firebase/firestore';
 import {
@@ -172,11 +173,39 @@ export async function updateIndividualSession(
   });
 }
 
+const DELETE_BATCH_LIMIT = 400; // Safely below Firestore's 500-operation batch limit.
+
+/**
+ * Spark-compatible deletion of an owner's Individual Practice session and all
+ * nested `problems` documents (permitted by H3 §3.5 & H4 §4).
+ *
+ * Deletes nested problems in bounded batches first and deletes the parent
+ * session document only after all child batches succeed. If any step fails,
+ * the error propagates so callers never report a false successful delete.
+ */
 export async function deleteIndividualSession(
   db: Firestore,
   ownerUid: string,
   sessionId: string,
 ): Promise<void> {
+  const problemsRef = problemsCollection(db, ownerUid, sessionId);
+
+  while (true) {
+    const snap = await getDocs(query(problemsRef, limit(DELETE_BATCH_LIMIT)));
+    if (snap.empty) {
+      break;
+    }
+    const batch = writeBatch(db);
+    for (const problemSnap of snap.docs) {
+      batch.delete(problemSnap.ref);
+    }
+    await batch.commit();
+
+    if (snap.size < DELETE_BATCH_LIMIT) {
+      break;
+    }
+  }
+
   await deleteDoc(sessionDoc(db, ownerUid, sessionId));
 }
 
