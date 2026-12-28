@@ -88,7 +88,7 @@ function AuthenticatedWorkspace() {
   const renderView = () => {
     switch (activeRoute) {
       case 'pulse':
-        return <PulseView />;
+        return <PulseView onNavigate={setActiveRoute} />;
       case 'arena':
         return <ArenaView />;
       case 'admin':
