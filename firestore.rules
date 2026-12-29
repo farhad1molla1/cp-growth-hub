@@ -118,6 +118,33 @@ rules_version = '2';
 //   - createdAt: timestamp (required, == request.time)
 //   - schemaVersion: int (required, == 1)
 //
+// Collection: teams/{teamId}/challenges/{challengeId} (TEAM — v0.1.5)
+//   - teamId: string (required, immutable, == teamId, 1-128 chars)
+//   - createdBy: string (required, immutable, 1-128 chars)
+//   - title: string (required, non-blank, 1-160 chars)
+//   - url: string (optional, 0-500 chars, empty or http(s)://)
+//   - platform: string (required, 'codeforces' | 'leetcode' | 'cses' | 'atcoder' | 'codechef' | 'other')
+//   - note: string (required, non-blank, 1-500 chars)
+//   - difficulty: string (optional, 0-40 chars)
+//   - status: string (required, 'active' | 'completed' | 'closed' | 'deleting')
+//   - outcome: string (required, 0-1000 chars)
+//   - createdAt: timestamp (required, immutable, == request.time on create)
+//   - updatedAt: timestamp (required, == request.time)
+//   - endedAt: timestamp | null (required; null while active, == request.time when completed/closed)
+//   - schemaVersion: int (required, immutable, == 1)
+//
+// Subcollection: teams/{teamId}/challenges/{challengeId}/meta/counts (TEAM — v0.1.5)
+//   - interestedCount: int (required, >= 0, 0 on create)
+//   - tryingCount: int (required, >= 0, 0 on create)
+//   - solvedCount: int (required, >= 0, 0 on create)
+//   - updatedAt: timestamp (required, == request.time)
+//
+// Subcollection: teams/{teamId}/challenges/{challengeId}/participants/{participantUid} (TEAM — v0.1.5)
+//   - uid: string (required, immutable, == participantUid)
+//   - status: string (required, 'interested' | 'trying' | 'solved')
+//   - joinedAt: timestamp (required, immutable, == request.time on create)
+//   - updatedAt: timestamp (required, == request.time)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -153,6 +180,41 @@ service cloud.firestore {
       return /databases/$(database)/documents/teams/$(teamId)/sessions/$(sessionId);
     }
 
+    function challengeDocPath(teamId, challengeId) {
+      return /databases/$(database)/documents/teams/$(teamId)/challenges/$(challengeId);
+    }
+
+    function challengeCountsPath(teamId, challengeId) {
+      return /databases/$(database)/documents/teams/$(teamId)/challenges/$(challengeId)/meta/counts;
+    }
+
+    function challengeParticipantPath(teamId, challengeId, uid) {
+      return /databases/$(database)/documents/teams/$(teamId)/challenges/$(challengeId)/participants/$(uid);
+    }
+
+    function challengeDeleteAuditId(teamId, challengeId) {
+      return 'challenge_deleted:' + string(teamId.size()) + ':' + teamId + ':' + challengeId;
+    }
+
+    function challengeDeleteAuditPath(teamId, challengeId) {
+      return /databases/$(database)/documents/auditLogs/$(challengeDeleteAuditId(teamId, challengeId));
+    }
+
+    function isActiveMemberFast(teamId) {
+      let m = get(memberDocPath(request.auth.uid)).data;
+      return isSignedIn()
+        && m.teamId == teamId
+        && m.status == 'active';
+    }
+
+    function isTeamAdminFast(teamId) {
+      let m = get(memberDocPath(request.auth.uid)).data;
+      return isSignedIn()
+        && m.teamId == teamId
+        && m.status == 'active'
+        && m.role == 'admin';
+    }
+
     function isActiveMember(teamId) {
       return isSignedIn()
         && exists(memberDocPath(request.auth.uid))
@@ -185,6 +247,11 @@ service cloud.firestore {
       return val is string
         && val.size() >= minLen
         && val.size() <= maxLen;
+    }
+
+    function isValidNonBlankString(val, minLen, maxLen) {
+      return isValidString(val, minLen, maxLen)
+        && val.matches('(?s).*\\S.*');
     }
 
     function isValidOptionalString(data, field, minLen, maxLen) {
@@ -433,12 +500,126 @@ service cloud.firestore {
           'invitation_revoked',
           'member_removed',
           'team_settings_updated',
-          'session_deleted'
+          'session_deleted',
+          'challenge_deleted'
         ]
         && isValidString(data.targetType, 1, 40)
         && isValidString(data.targetId, 1, 128)
         && data.createdAt is timestamp
         && data.schemaVersion is int && data.schemaVersion == 1;
+    }
+
+    // ---------------------------------------------------------------
+    // Team Challenge Validators (v0.1.5)
+    // ---------------------------------------------------------------
+
+    function isValidChallenge(data, teamId) {
+      let required = [
+        'teamId', 'createdBy', 'title', 'platform', 'note',
+        'status', 'outcome', 'createdAt', 'updatedAt', 'endedAt', 'schemaVersion'
+      ];
+      let allowed = [
+        'teamId', 'createdBy', 'title', 'url', 'platform', 'note', 'difficulty',
+        'status', 'outcome', 'createdAt', 'updatedAt', 'endedAt', 'schemaVersion'
+      ];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(allowed)
+        && data.teamId is string && data.teamId == teamId
+        && isValidString(data.teamId, 1, 128)
+        && isValidString(data.createdBy, 1, 128)
+        && isValidNonBlankString(data.title, 1, 160)
+        && isValidOptionalUrl(data, 'url', 500)
+        && data.platform in ['codeforces', 'leetcode', 'cses', 'atcoder', 'codechef', 'other']
+        && isValidNonBlankString(data.note, 1, 500)
+        && isValidOptionalString(data, 'difficulty', 0, 40)
+        && data.status in ['active', 'completed', 'closed', 'deleting']
+        && isValidString(data.outcome, 0, 1000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidTimestampOrNull(data.endedAt)
+        && data.schemaVersion is int && data.schemaVersion == 1;
+    }
+
+    function isValidChallengeCounts(data) {
+      let required = ['interestedCount', 'tryingCount', 'solvedCount', 'updatedAt'];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(required)
+        && data.interestedCount is int && data.interestedCount >= 0
+        && data.tryingCount is int && data.tryingCount >= 0
+        && data.solvedCount is int && data.solvedCount >= 0
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChallengeCountsCreate(data) {
+      return isValidChallengeCounts(data)
+        && data.interestedCount == 0
+        && data.tryingCount == 0
+        && data.solvedCount == 0
+        && data.updatedAt == request.time;
+    }
+
+    function isChallengeStatusValid(status) {
+      return status in ['interested', 'trying', 'solved'];
+    }
+
+    function statusToCountField(status) {
+      return status == 'interested' ? 'interestedCount'
+        : (status == 'trying' ? 'tryingCount'
+        : (status == 'solved' ? 'solvedCount' : ''));
+    }
+
+    function isValidChallengeParticipant(data, participantUid) {
+      let required = ['uid', 'status', 'joinedAt', 'updatedAt'];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(required)
+        && data.uid is string && data.uid == participantUid
+        && isChallengeStatusValid(data.status)
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isCounterDeltaForCreate(before, after, newStatus) {
+      let field = statusToCountField(newStatus);
+      return isChallengeStatusValid(newStatus)
+        && field in ['interestedCount', 'tryingCount', 'solvedCount']
+        && isValidChallengeCounts(after)
+        && after.updatedAt == request.time
+        && after[field] == before[field] + 1
+        && after.diff(before).affectedKeys().hasOnly([field, 'updatedAt']);
+    }
+
+    function isCounterDeltaForUpdate(before, after, oldStatus, newStatus) {
+      let oldField = statusToCountField(oldStatus);
+      let newField = statusToCountField(newStatus);
+      return isChallengeStatusValid(oldStatus)
+        && isChallengeStatusValid(newStatus)
+        && oldStatus != newStatus
+        && oldField in ['interestedCount', 'tryingCount', 'solvedCount']
+        && newField in ['interestedCount', 'tryingCount', 'solvedCount']
+        && isValidChallengeCounts(after)
+        && after.updatedAt == request.time
+        && before[oldField] >= 1
+        && after[oldField] == before[oldField] - 1
+        && after[newField] == before[newField] + 1
+        && after.diff(before).affectedKeys().hasOnly([oldField, newField, 'updatedAt']);
+    }
+
+    function isValidChallengeDeletedAuditCreate(logId) {
+      let d = request.resource.data;
+      return d.action == 'challenge_deleted'
+        && d.targetType == 'team_challenge'
+        && isValidString(d.teamId, 1, 128)
+        && isValidString(d.targetId, 1, 128)
+        && logId == challengeDeleteAuditId(d.teamId, d.targetId)
+        && isTeamAdminFast(d.teamId)
+        && isValidAuditLog(d)
+        && d.actorUid == request.auth.uid
+        && d.createdAt == request.time
+        && !exists(/databases/$(database)/documents/auditLogs/$(logId))
+        && get(challengeDocPath(d.teamId, d.targetId)).data.status == 'deleting'
+        && !existsAfter(challengeDocPath(d.teamId, d.targetId))
+        && exists(challengeCountsPath(d.teamId, d.targetId))
+        && !existsAfter(challengeCountsPath(d.teamId, d.targetId));
     }
 
     // ---------------------------------------------------------------
@@ -573,6 +754,132 @@ service cloud.firestore {
           allow delete: if false;
         }
       }
+
+      // Shared Team Challenges (v0.1.5)
+      match /challenges/{challengeId} {
+        allow read: if isActiveMemberFast(teamId)
+          && (resource.data.status in ['active', 'completed', 'closed']
+              || isTeamAdminFast(teamId));
+
+        allow create: if isActiveMemberFast(teamId)
+          && isValidChallenge(request.resource.data, teamId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.status == 'active'
+          && request.resource.data.outcome == ''
+          && request.resource.data.endedAt == null
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time
+          && !exists(challengeCountsPath(teamId, challengeId))
+          && existsAfter(challengeCountsPath(teamId, challengeId))
+          && isValidChallengeCountsCreate(getAfter(challengeCountsPath(teamId, challengeId)).data);
+
+        // Branch 1: edit / complete / close while active.
+        // Branch 2: Admin deletion lock (active | completed | closed -> deleting); preserves endedAt
+        //           and all other fields unchanged, with no transition out of 'deleting'.
+        allow update: if (
+            isActiveMemberFast(teamId)
+            && (resource.data.createdBy == request.auth.uid || isTeamAdminFast(teamId))
+            && resource.data.status == 'active'
+            && request.resource.data.status in ['active', 'completed', 'closed']
+            && isValidChallenge(request.resource.data, teamId)
+            && areImmutableFieldsUnchanged(['teamId', 'createdBy', 'createdAt', 'schemaVersion'])
+            && request.resource.data.updatedAt == request.time
+            && ((request.resource.data.status == 'active' && request.resource.data.endedAt == null)
+                || (request.resource.data.status in ['completed', 'closed'] && request.resource.data.endedAt == request.time))
+          ) || (
+            isTeamAdminFast(teamId)
+            && resource.data.status in ['active', 'completed', 'closed']
+            && request.resource.data.status == 'deleting'
+            && onlyChangedFields(['status', 'updatedAt'])
+            && request.resource.data.updatedAt == request.time
+          );
+
+        // Note: Firestore Rules cannot query subcollections to prove zero remaining participants/*
+        // docs. The Admin cleanup service must drain participants in bounded limit(400) batches
+        // before finalizing deletion of the challenge, meta/counts, and deterministic audit log.
+        allow delete: if isTeamAdminFast(teamId)
+          && resource.data.status == 'deleting'
+          && !existsAfter(challengeCountsPath(teamId, challengeId))
+          && existsAfter(challengeDeleteAuditPath(teamId, challengeId));
+
+        match /meta/counts {
+          allow read: if isActiveMemberFast(teamId)
+            && exists(challengeDocPath(teamId, challengeId))
+            && (get(challengeDocPath(teamId, challengeId)).data.status in ['active', 'completed', 'closed']
+                || isTeamAdminFast(teamId));
+
+          allow create: if isActiveMemberFast(teamId)
+            && isValidChallengeCountsCreate(request.resource.data)
+            && !exists(challengeDocPath(teamId, challengeId))
+            && existsAfter(challengeDocPath(teamId, challengeId))
+            && getAfter(challengeDocPath(teamId, challengeId)).data.status == 'active'
+            && getAfter(challengeDocPath(teamId, challengeId)).data.createdBy == request.auth.uid;
+
+          allow update: if isActiveMemberFast(teamId)
+            && get(challengeDocPath(teamId, challengeId)).data.status == 'active'
+            && (
+              (!exists(challengeParticipantPath(teamId, challengeId, request.auth.uid))
+                && existsAfter(challengeParticipantPath(teamId, challengeId, request.auth.uid))
+                && isCounterDeltaForCreate(
+                     resource.data,
+                     request.resource.data,
+                     getAfter(challengeParticipantPath(teamId, challengeId, request.auth.uid)).data.status
+                   ))
+              ||
+              (exists(challengeParticipantPath(teamId, challengeId, request.auth.uid))
+                && existsAfter(challengeParticipantPath(teamId, challengeId, request.auth.uid))
+                && isCounterDeltaForUpdate(
+                     resource.data,
+                     request.resource.data,
+                     get(challengeParticipantPath(teamId, challengeId, request.auth.uid)).data.status,
+                     getAfter(challengeParticipantPath(teamId, challengeId, request.auth.uid)).data.status
+                   ))
+            );
+
+          allow delete: if isTeamAdminFast(teamId)
+            && get(challengeDocPath(teamId, challengeId)).data.status == 'deleting'
+            && !existsAfter(challengeDocPath(teamId, challengeId))
+            && existsAfter(challengeDeleteAuditPath(teamId, challengeId));
+        }
+
+        match /participants/{participantUid} {
+          allow get: if (isActiveMemberFast(teamId) && request.auth.uid == participantUid)
+            || (isTeamAdminFast(teamId)
+                && get(challengeDocPath(teamId, challengeId)).data.status == 'deleting');
+
+          allow list: if isTeamAdminFast(teamId)
+            && get(challengeDocPath(teamId, challengeId)).data.status == 'deleting';
+
+          allow create: if isActiveMemberFast(teamId)
+            && request.auth.uid == participantUid
+            && isValidChallengeParticipant(request.resource.data, participantUid)
+            && request.resource.data.joinedAt == request.time
+            && request.resource.data.updatedAt == request.time
+            && get(challengeDocPath(teamId, challengeId)).data.status == 'active'
+            && isCounterDeltaForCreate(
+                 get(challengeCountsPath(teamId, challengeId)).data,
+                 getAfter(challengeCountsPath(teamId, challengeId)).data,
+                 request.resource.data.status
+               );
+
+          allow update: if isActiveMemberFast(teamId)
+            && request.auth.uid == participantUid
+            && isValidChallengeParticipant(request.resource.data, participantUid)
+            && areImmutableFieldsUnchanged(['uid', 'joinedAt'])
+            && request.resource.data.updatedAt == request.time
+            && request.resource.data.status != resource.data.status
+            && get(challengeDocPath(teamId, challengeId)).data.status == 'active'
+            && isCounterDeltaForUpdate(
+                 get(challengeCountsPath(teamId, challengeId)).data,
+                 getAfter(challengeCountsPath(teamId, challengeId)).data,
+                 resource.data.status,
+                 request.resource.data.status
+               );
+
+          allow delete: if isTeamAdminFast(teamId)
+            && get(challengeDocPath(teamId, challengeId)).data.status == 'deleting';
+        }
+      }
     }
 
     // ---------------------------------------------------------------
@@ -647,10 +954,14 @@ service cloud.firestore {
       // Queries must filter where('teamId', '==', myTeamId)
       allow read: if isTeamAdmin(resource.data.teamId);
 
-      allow create: if isTeamAdmin(request.resource.data.teamId)
-        && isValidAuditLog(request.resource.data)
-        && request.resource.data.actorUid == request.auth.uid
-        && request.resource.data.createdAt == request.time;
+      allow create: if isValidChallengeDeletedAuditCreate(logId)
+        || (
+          isTeamAdmin(request.resource.data.teamId)
+          && isValidAuditLog(request.resource.data)
+          && request.resource.data.action != 'challenge_deleted'
+          && request.resource.data.actorUid == request.auth.uid
+          && request.resource.data.createdAt == request.time
+        );
 
       allow update: if false;
       allow delete: if false;
