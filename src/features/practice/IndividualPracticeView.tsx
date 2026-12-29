@@ -1,5 +1,14 @@
-import { ExternalLink, Lock, Plus, RefreshCw, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import {
+  ChevronUp,
+  ExternalLink,
+  Lock,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
@@ -30,6 +39,13 @@ import {
   type IndividualSessionRecord,
   type IndividualSessionStatus,
 } from './individualValidation';
+import {
+  INDIVIDUAL_FILTER_OPTIONS,
+  countSolvedProblems,
+  extractProblemHostname,
+  filterIndividualSessions,
+  type IndividualFilterStatus,
+} from './practiceHelpers';
 
 const SESSION_TONE: Record<IndividualSessionStatus, StatusBadgeTone> = {
   planned: 'neutral',
@@ -66,8 +82,14 @@ export function IndividualPracticeView() {
 
   const [sessions, setSessions] = useState<IndividualSessionRecord[]>([]);
   const [loadingList, setLoadingList] = useState(false);
+  const [hasLoadedList, setHasLoadedList] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
 
+  const [statusFilter, setStatusFilter] = useState<IndividualFilterStatus>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const [createExpanded, setCreateExpanded] = useState(false);
+  const [userToggledCreate, setUserToggledCreate] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newStatus, setNewStatus] = useState<IndividualSessionStatus>('planned');
   const [creating, setCreating] = useState(false);
@@ -90,7 +112,28 @@ export function IndividualPracticeView() {
   const [problemError, setProblemError] = useState<string | null>(null);
   const [confirmDeleteProblemId, setConfirmDeleteProblemId] = useState<string | null>(null);
 
+  const [editingProblemId, setEditingProblemId] = useState<string | null>(null);
+  const [editProblemTitle, setEditProblemTitle] = useState('');
+  const [editProblemUrl, setEditProblemUrl] = useState('');
+  const [savingProblemEdit, setSavingProblemEdit] = useState(false);
+  const [editProblemError, setEditProblemError] = useState<string | null>(null);
+
   const selectedSession = sessions.find((s) => s.id === selectedId) ?? null;
+
+  const filteredSessions = useMemo(
+    () => filterIndividualSessions(sessions, statusFilter, searchQuery),
+    [sessions, statusFilter, searchQuery],
+  );
+
+  const solvedSummary = useMemo(
+    () => countSolvedProblems(problems),
+    [problems],
+  );
+
+  const hasActiveFilter = statusFilter !== 'all' || searchQuery.trim().length > 0;
+  const isCreateOpen = userToggledCreate
+    ? createExpanded
+    : hasLoadedList && sessions.length === 0;
 
   const refreshSessions = useCallback(async () => {
     if (!ownerUid) return;
@@ -104,6 +147,7 @@ export function IndividualPracticeView() {
       setListError(formatError(error, 'Unable to load individual practice sessions.'));
     } finally {
       setLoadingList(false);
+      setHasLoadedList(true);
     }
   }, [ownerUid]);
 
@@ -128,11 +172,16 @@ export function IndividualPracticeView() {
   // Clear all in-memory private state when user changes or unmounts.
   useEffect(() => {
     setSessions([]);
+    setHasLoadedList(false);
     setSelectedId(null);
     setProblems([]);
     setDetailMessage(null);
     setDetailError(null);
     setConfirmDeleteSession(false);
+    setEditingProblemId(null);
+    setEditProblemError(null);
+    setUserToggledCreate(false);
+    setCreateExpanded(false);
 
     if (ownerUid) {
       void refreshSessions();
@@ -147,6 +196,8 @@ export function IndividualPracticeView() {
     if (!selectedSession) {
       setProblems([]);
       setConfirmDeleteSession(false);
+      setEditingProblemId(null);
+      setEditProblemError(null);
       return;
     }
     setEditTitle(selectedSession.title);
@@ -155,6 +206,8 @@ export function IndividualPracticeView() {
     setDetailMessage(null);
     setDetailError(null);
     setConfirmDeleteSession(false);
+    setEditingProblemId(null);
+    setEditProblemError(null);
     void refreshProblems(selectedSession.id);
   }, [selectedSession?.id, refreshProblems]);
 
@@ -167,6 +220,16 @@ export function IndividualPracticeView() {
       />
     );
   }
+
+  const toggleCreatePanel = () => {
+    setUserToggledCreate(true);
+    setCreateExpanded(!isCreateOpen);
+  };
+
+  const clearFilters = () => {
+    setStatusFilter('all');
+    setSearchQuery('');
+  };
 
   const handleCreate = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -184,6 +247,8 @@ export function IndividualPracticeView() {
       });
       setNewTitle('');
       setNewStatus('planned');
+      setUserToggledCreate(true);
+      setCreateExpanded(false);
       await refreshSessions();
       setSelectedId(createdId);
     } catch (error) {
@@ -280,6 +345,54 @@ export function IndividualPracticeView() {
     }
   };
 
+  const startEditProblem = (problem: IndividualProblemRecord) => {
+    setConfirmDeleteProblemId(null);
+    setEditProblemError(null);
+    setEditingProblemId(problem.id);
+    setEditProblemTitle(problem.title);
+    setEditProblemUrl(problem.url);
+  };
+
+  const cancelEditProblem = () => {
+    setEditingProblemId(null);
+    setEditProblemError(null);
+  };
+
+  const handleSaveProblemEdit = async (
+    event: FormEvent<HTMLFormElement>,
+    problem: IndividualProblemRecord,
+  ) => {
+    event.preventDefault();
+    if (!selectedSession) return;
+    setEditProblemError(null);
+
+    if (!isValidProblemTitle(editProblemTitle)) {
+      setEditProblemError('Problem title must be between 1 and 160 characters.');
+      return;
+    }
+    if (!isValidProblemUrl(editProblemUrl)) {
+      setEditProblemError('URL must be empty or start with http:// or https://.');
+      return;
+    }
+
+    setSavingProblemEdit(true);
+    try {
+      const db = getFirebaseClient().db;
+      await updateIndividualProblem(db, ownerUid, selectedSession.id, problem.id, {
+        title: editProblemTitle,
+        url: editProblemUrl,
+        status: problem.status,
+        order: problem.order,
+      });
+      setEditingProblemId(null);
+      await refreshProblems(selectedSession.id);
+    } catch (error) {
+      setEditProblemError(formatError(error, 'Unable to update problem.'));
+    } finally {
+      setSavingProblemEdit(false);
+    }
+  };
+
   const handleProblemStatusChange = async (
     problem: IndividualProblemRecord,
     nextStatus: IndividualProblemStatus,
@@ -325,61 +438,91 @@ export function IndividualPracticeView() {
         </span>
       </div>
 
-      {/* Create session */}
-      <section className="rounded-panel border border-line-subtle bg-surface-1 p-5 shadow-panel">
-        <h2 className="text-sm font-semibold text-content-primary">
-          New individual session
-        </h2>
-        <form
-          onSubmit={(e) => void handleCreate(e)}
-          className="mt-3.5 grid gap-3 sm:grid-cols-3"
-          noValidate
-        >
-          <div className="sm:col-span-2">
-            <Input
-              label="Session title"
-              type="text"
-              required
-              maxLength={120}
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-              disabled={creating}
-              placeholder="e.g. Graphs BFS/DFS drill"
-            />
-          </div>
-          <Select
-            id="new-ind-status"
-            label="Initial status"
-            value={newStatus}
-            onChange={(e) =>
-              setNewStatus(e.target.value as IndividualSessionStatus)
-            }
-            disabled={creating}
-            className="capitalize"
+      {/* Collapsible create session */}
+      <section className="rounded-panel border border-line-subtle bg-surface-1 shadow-panel">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 sm:px-5">
+          <h2 className="min-w-0 text-sm font-semibold text-content-primary">
+            New individual session
+          </h2>
+          <Button
+            type="button"
+            variant={isCreateOpen ? 'ghost' : 'primary'}
+            size="sm"
+            className="shrink-0 whitespace-nowrap"
+            aria-expanded={isCreateOpen}
+            aria-controls="ind-create-session-panel"
+            onClick={toggleCreatePanel}
           >
-            <option value="planned">planned</option>
-            <option value="active">active</option>
-          </Select>
-          <div className="flex flex-wrap items-center gap-3 pt-0.5 sm:col-span-3">
-            <Button type="submit" variant="primary" size="sm" disabled={creating}>
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              {creating ? 'Creating...' : 'Create session'}
-            </Button>
-            {createError ? (
-              <p
-                role="alert"
-                className="rounded-control border border-danger/30 bg-danger-subtle px-2.5 py-1 text-xs text-danger"
-              >
-                {createError}
-              </p>
-            ) : null}
-          </div>
-        </form>
+            {isCreateOpen ? (
+              <>
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Hide</span>
+              </>
+            ) : (
+              <>
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>New session</span>
+              </>
+            )}
+          </Button>
+        </div>
+
+        {isCreateOpen ? (
+          <form
+            id="ind-create-session-panel"
+            onSubmit={(e) => void handleCreate(e)}
+            className="grid gap-3 border-t border-line-subtle px-5 py-4 sm:grid-cols-3"
+            noValidate
+          >
+            <div className="sm:col-span-2">
+              <Input
+                id="new-ind-title"
+                name="new-ind-title"
+                label="Session title"
+                type="text"
+                required
+                maxLength={120}
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                disabled={creating}
+                placeholder="e.g. Graphs BFS/DFS drill"
+              />
+            </div>
+            <Select
+              id="new-ind-status"
+              name="new-ind-status"
+              label="Initial status"
+              value={newStatus}
+              onChange={(e) =>
+                setNewStatus(e.target.value as IndividualSessionStatus)
+              }
+              disabled={creating}
+              className="capitalize"
+            >
+              <option value="planned">planned</option>
+              <option value="active">active</option>
+            </Select>
+            <div className="flex flex-wrap items-center gap-3 pt-0.5 sm:col-span-3">
+              <Button type="submit" variant="primary" size="sm" disabled={creating}>
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                {creating ? 'Creating...' : 'Create session'}
+              </Button>
+              {createError ? (
+                <p
+                  role="alert"
+                  className="rounded-control border border-danger/30 bg-danger-subtle px-2.5 py-1 text-xs text-danger"
+                >
+                  {createError}
+                </p>
+              ) : null}
+            </div>
+          </form>
+        ) : null}
       </section>
 
       {/* Session list + detail */}
       <div className="grid gap-6 lg:grid-cols-5">
-        <section className="space-y-3 lg:col-span-2">
+        <section className="min-w-0 space-y-3 lg:col-span-2">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-content-primary">
               Your sessions
@@ -397,6 +540,51 @@ export function IndividualPracticeView() {
               Refresh
             </Button>
           </div>
+
+          {sessions.length > 0 ? (
+            <div className="space-y-2.5">
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-content-muted"
+                  aria-hidden="true"
+                />
+                <input
+                  id="ind-session-search"
+                  name="ind-session-search"
+                  type="search"
+                  aria-label="Search individual sessions"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search sessions..."
+                  className="block h-8 w-full rounded-control border border-line-subtle bg-surface-1 pl-8 pr-3 text-xs text-content-primary placeholder:text-content-muted transition-colors hover:border-line-strong focus:border-accent"
+                />
+              </div>
+              <div
+                role="group"
+                aria-label="Filter individual sessions by status"
+                className="flex flex-wrap gap-1.5"
+              >
+                {INDIVIDUAL_FILTER_OPTIONS.map((opt) => {
+                  const active = statusFilter === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setStatusFilter(opt.value)}
+                      className={`rounded-control border px-2.5 py-1 text-xs font-medium transition-colors ${
+                        active
+                          ? 'border-accent/40 bg-accent-subtle text-accent'
+                          : 'border-line-subtle bg-surface-1 text-content-secondary hover:bg-surface-2 hover:text-content-primary'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
 
           {loadingList && sessions.length === 0 ? (
             <StatePanel
@@ -416,9 +604,22 @@ export function IndividualPracticeView() {
               title="No individual sessions yet"
               description="Create a private session above to track your practice and problems."
             />
+          ) : filteredSessions.length === 0 ? (
+            <StatePanel
+              kind="empty"
+              title="No matching sessions"
+              description="No loaded sessions match the current search or status filter."
+              action={
+                hasActiveFilter ? (
+                  <Button variant="secondary" size="sm" onClick={clearFilters}>
+                    Clear filters
+                  </Button>
+                ) : null
+              }
+            />
           ) : (
             <ul className="space-y-2" aria-label="Individual practice sessions">
-              {sessions.map((session) => {
+              {filteredSessions.map((session) => {
                 const isSelected = session.id === selectedId;
                 return (
                   <li key={session.id}>
@@ -433,7 +634,7 @@ export function IndividualPracticeView() {
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <span className="text-sm font-medium text-content-primary">
+                        <span className="min-w-0 break-words text-sm font-medium text-content-primary">
                           {session.title}
                         </span>
                         <StatusBadge
@@ -454,7 +655,7 @@ export function IndividualPracticeView() {
           )}
         </section>
 
-        <section className="space-y-5 lg:col-span-3">
+        <section className="min-w-0 space-y-5 lg:col-span-3">
           {!selectedSession ? (
             <StatePanel
               kind="empty"
@@ -473,6 +674,8 @@ export function IndividualPracticeView() {
                   noValidate
                 >
                   <Input
+                    id="edit-ind-title"
+                    name="edit-ind-title"
                     label="Title"
                     type="text"
                     required
@@ -484,6 +687,7 @@ export function IndividualPracticeView() {
 
                   <Select
                     id="edit-ind-status"
+                    name="edit-ind-status"
                     label="Status"
                     value={editStatus}
                     onChange={(e) =>
@@ -501,6 +705,7 @@ export function IndividualPracticeView() {
 
                   <Textarea
                     id="edit-ind-outcome"
+                    name="edit-ind-outcome"
                     label={`Outcome (${editOutcome.length}/500)`}
                     rows={3}
                     maxLength={500}
@@ -567,9 +772,16 @@ export function IndividualPracticeView() {
               </div>
 
               <div className="rounded-panel border border-line-subtle bg-surface-1 p-5 shadow-panel">
-                <h2 className="text-sm font-semibold text-content-primary">
-                  Problems
-                </h2>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold text-content-primary">
+                    Problems
+                  </h2>
+                  {problems.length > 0 ? (
+                    <StatusBadge tone="neutral" className="font-mono tabular-nums">
+                      {solvedSummary.solved} / {solvedSummary.total} solved
+                    </StatusBadge>
+                  ) : null}
+                </div>
 
                 <form
                   onSubmit={(e) => void handleAddProblem(e)}
@@ -577,6 +789,8 @@ export function IndividualPracticeView() {
                   noValidate
                 >
                   <Input
+                    id="new-ind-problem-title"
+                    name="new-ind-problem-title"
                     label="Problem title"
                     type="text"
                     required
@@ -587,6 +801,8 @@ export function IndividualPracticeView() {
                     placeholder="e.g. Binary Search on Answer"
                   />
                   <Input
+                    id="new-ind-problem-url"
+                    name="new-ind-problem-url"
                     label="URL (optional)"
                     type="url"
                     maxLength={500}
@@ -626,77 +842,163 @@ export function IndividualPracticeView() {
                   </p>
                 ) : (
                   <ul className="mt-4 divide-y divide-line-subtle border-t border-line-subtle">
-                    {problems.map((problem) => (
-                      <li
-                        key={problem.id}
-                        className="flex flex-wrap items-center justify-between gap-3 py-3"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium text-content-primary">
-                            {problem.title}
-                          </p>
-                          {problem.url ? (
-                            <a
-                              href={problem.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="mt-0.5 inline-flex items-center gap-1 text-xs text-accent hover:text-accent-hover hover:underline"
+                    {problems.map((problem) => {
+                      const isEditing = editingProblemId === problem.id;
+                      const hostname = extractProblemHostname(problem.url);
+
+                      if (isEditing) {
+                        return (
+                          <li key={problem.id} className="py-3">
+                            <form
+                              onSubmit={(e) => void handleSaveProblemEdit(e, problem)}
+                              className="space-y-3 rounded-control border border-line-subtle bg-surface-2 p-3"
+                              noValidate
                             >
-                              <span>Open problem link</span>
-                              <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                            </a>
-                          ) : null}
-                        </div>
+                              <div className="grid gap-3 sm:grid-cols-2">
+                                <Input
+                                  id={`edit-ind-prob-title-${problem.id}`}
+                                  name={`edit-ind-prob-title-${problem.id}`}
+                                  label="Problem title"
+                                  type="text"
+                                  required
+                                  maxLength={160}
+                                  value={editProblemTitle}
+                                  onChange={(e) => setEditProblemTitle(e.target.value)}
+                                  disabled={savingProblemEdit}
+                                />
+                                <Input
+                                  id={`edit-ind-prob-url-${problem.id}`}
+                                  name={`edit-ind-prob-url-${problem.id}`}
+                                  label="URL (optional)"
+                                  type="url"
+                                  maxLength={500}
+                                  value={editProblemUrl}
+                                  onChange={(e) => setEditProblemUrl(e.target.value)}
+                                  disabled={savingProblemEdit}
+                                  placeholder="https://..."
+                                />
+                              </div>
+                              {editProblemError ? (
+                                <p
+                                  role="alert"
+                                  className="rounded-control border border-danger/30 bg-danger-subtle px-2.5 py-1 text-xs text-danger"
+                                >
+                                  {editProblemError}
+                                </p>
+                              ) : null}
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Button
+                                  type="submit"
+                                  variant="primary"
+                                  size="sm"
+                                  disabled={savingProblemEdit}
+                                >
+                                  {savingProblemEdit ? 'Saving...' : 'Save'}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={savingProblemEdit}
+                                  onClick={cancelEditProblem}
+                                >
+                                  Cancel
+                                </Button>
+                              </div>
+                            </form>
+                          </li>
+                        );
+                      }
 
-                        <div className="flex items-center gap-2">
-                          <select
-                            aria-label={`Status for ${problem.title}`}
-                            value={problem.status}
-                            onChange={(e) =>
-                              void handleProblemStatusChange(
-                                problem,
-                                e.target.value as IndividualProblemStatus,
-                              )
-                            }
-                            className="h-8 rounded-control border border-line-subtle bg-surface-2 px-2 text-xs capitalize text-content-primary focus:border-accent"
-                          >
-                            {INDIVIDUAL_PROBLEM_STATUSES.map((s) => (
-                              <option key={s} value={s}>
-                                {s}
-                              </option>
-                            ))}
-                          </select>
-
-                          {confirmDeleteProblemId === problem.id ? (
-                            <div className="inline-flex items-center gap-1">
-                              <Button
-                                size="sm"
-                                variant="danger"
-                                onClick={() => void handleDeleteProblem(problem.id)}
-                              >
-                                Delete
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => setConfirmDeleteProblemId(null)}
-                              >
-                                Cancel
-                              </Button>
+                      return (
+                        <li
+                          key={problem.id}
+                          className="flex flex-col gap-2.5 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-3"
+                        >
+                          <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                            <span className="mt-0.5 shrink-0 font-mono text-xs tabular-nums text-content-muted">
+                              #{problem.order + 1}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="break-words text-sm font-medium text-content-primary">
+                                {problem.title}
+                              </p>
+                              {hostname ? (
+                                <a
+                                  href={problem.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="mt-0.5 inline-flex max-w-full items-center gap-1 break-all font-mono text-xs text-accent hover:text-accent-hover hover:underline"
+                                >
+                                  <span className="truncate">{hostname}</span>
+                                  <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                </a>
+                              ) : null}
                             </div>
-                          ) : (
-                            <button
-                              type="button"
-                              aria-label={`Remove ${problem.title}`}
-                              onClick={() => setConfirmDeleteProblemId(problem.id)}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-control text-content-muted transition-colors hover:bg-danger-subtle hover:text-danger"
+                          </div>
+
+                          <div className="flex shrink-0 flex-wrap items-center gap-1.5 pl-6 sm:pl-0">
+                            <select
+                              id={`ind-problem-status-${problem.id}`}
+                              name={`ind-problem-status-${problem.id}`}
+                              aria-label={`Status for ${problem.title}`}
+                              value={problem.status}
+                              onChange={(e) =>
+                                void handleProblemStatusChange(
+                                  problem,
+                                  e.target.value as IndividualProblemStatus,
+                                )
+                              }
+                              className="h-8 rounded-control border border-line-subtle bg-surface-2 px-2 text-xs capitalize text-content-primary focus:border-accent"
                             >
-                              <Trash2 className="h-4 w-4" aria-hidden="true" />
-                            </button>
-                          )}
-                        </div>
-                      </li>
-                    ))}
+                              {INDIVIDUAL_PROBLEM_STATUSES.map((s) => (
+                                <option key={s} value={s}>
+                                  {s}
+                                </option>
+                              ))}
+                            </select>
+
+                            {confirmDeleteProblemId === problem.id ? (
+                              <div className="inline-flex items-center gap-1">
+                                <Button
+                                  size="sm"
+                                  variant="danger"
+                                  onClick={() => void handleDeleteProblem(problem.id)}
+                                >
+                                  Delete
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => setConfirmDeleteProblemId(null)}
+                                >
+                                  Cancel
+                                </Button>
+                              </div>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  aria-label={`Edit ${problem.title}`}
+                                  onClick={() => startEditProblem(problem)}
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-control text-content-muted transition-colors hover:bg-surface-2 hover:text-content-primary"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`Remove ${problem.title}`}
+                                  onClick={() => setConfirmDeleteProblemId(problem.id)}
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-control text-content-muted transition-colors hover:bg-danger-subtle hover:text-danger"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </div>

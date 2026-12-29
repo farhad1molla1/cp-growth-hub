@@ -1,5 +1,14 @@
-import { ExternalLink, Plus, RefreshCw, Trash2, Users } from 'lucide-react';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import {
+  ChevronUp,
+  ExternalLink,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  Users,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
@@ -8,6 +17,13 @@ import { StatusBadge, type StatusBadgeTone } from '../../components/ui/StatusBad
 import { Textarea } from '../../components/ui/Textarea';
 import { getFirebaseClient } from '../../lib/firebase/client';
 import { useAuth } from '../auth/AuthContext';
+import {
+  TEAM_FILTER_OPTIONS,
+  extractProblemHostname,
+  filterTeamSessions,
+  summarizeParticipantStatuses,
+  type TeamFilterStatus,
+} from './practiceHelpers';
 import {
   createTeamProblem,
   createTeamSession,
@@ -18,6 +34,7 @@ import {
   listTeamProblems,
   listTeamSessions,
   updateOwnParticipantStatus,
+  updateTeamProblem,
   updateTeamSession,
 } from './teamService';
 import {
@@ -72,8 +89,14 @@ export function TeamPracticeView() {
 
   const [sessions, setSessions] = useState<TeamSessionRecord[]>([]);
   const [loadingList, setLoadingList] = useState(false);
+  const [hasLoadedList, setHasLoadedList] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
 
+  const [statusFilter, setStatusFilter] = useState<TeamFilterStatus>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const [createExpanded, setCreateExpanded] = useState(false);
+  const [userToggledCreate, setUserToggledCreate] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newStatus, setNewStatus] = useState<'scheduled' | 'active'>('scheduled');
   const [creating, setCreating] = useState(false);
@@ -98,6 +121,12 @@ export function TeamPracticeView() {
   const [problemError, setProblemError] = useState<string | null>(null);
   const [confirmDeleteProblemId, setConfirmDeleteProblemId] = useState<string | null>(null);
 
+  const [editingProblemId, setEditingProblemId] = useState<string | null>(null);
+  const [editProblemTitle, setEditProblemTitle] = useState('');
+  const [editProblemUrl, setEditProblemUrl] = useState('');
+  const [savingProblemEdit, setSavingProblemEdit] = useState(false);
+  const [editProblemError, setEditProblemError] = useState<string | null>(null);
+
   const [participantBusy, setParticipantBusy] = useState(false);
   const [participantError, setParticipantError] = useState<string | null>(null);
 
@@ -108,6 +137,21 @@ export function TeamPracticeView() {
     (isAdmin || selectedSession.createdBy === uid);
   const myParticipation =
     uid !== null ? participants.find((p) => p.uid === uid) ?? null : null;
+
+  const filteredSessions = useMemo(
+    () => filterTeamSessions(sessions, statusFilter, searchQuery),
+    [sessions, statusFilter, searchQuery],
+  );
+
+  const participantBreakdown = useMemo(
+    () => summarizeParticipantStatuses(participants),
+    [participants],
+  );
+
+  const hasActiveFilter = statusFilter !== 'all' || searchQuery.trim().length > 0;
+  const isCreateOpen = userToggledCreate
+    ? createExpanded
+    : hasLoadedList && sessions.length === 0;
 
   const refreshSessions = useCallback(async () => {
     if (!teamId) return;
@@ -121,6 +165,7 @@ export function TeamPracticeView() {
       setListError(formatError(error, 'Unable to load team sessions.'));
     } finally {
       setLoadingList(false);
+      setHasLoadedList(true);
     }
   }, [teamId]);
 
@@ -150,12 +195,17 @@ export function TeamPracticeView() {
   // Clear in-memory state on account/team switch or unmount.
   useEffect(() => {
     setSessions([]);
+    setHasLoadedList(false);
     setSelectedId(null);
     setProblems([]);
     setParticipants([]);
     setDetailMessage(null);
     setDetailError(null);
     setConfirmDeleteSession(false);
+    setEditingProblemId(null);
+    setEditProblemError(null);
+    setUserToggledCreate(false);
+    setCreateExpanded(false);
 
     if (teamId) {
       void refreshSessions();
@@ -172,6 +222,8 @@ export function TeamPracticeView() {
       setProblems([]);
       setParticipants([]);
       setConfirmDeleteSession(false);
+      setEditingProblemId(null);
+      setEditProblemError(null);
       return;
     }
     setEditTitle(selectedSession.title);
@@ -181,6 +233,8 @@ export function TeamPracticeView() {
     setDetailError(null);
     setConfirmDeleteSession(false);
     setConfirmDeleteProblemId(null);
+    setEditingProblemId(null);
+    setEditProblemError(null);
     void refreshSessionDetails(selectedSession.id);
   }, [selectedSession?.id, refreshSessionDetails]);
 
@@ -193,6 +247,16 @@ export function TeamPracticeView() {
       />
     );
   }
+
+  const toggleCreatePanel = () => {
+    setUserToggledCreate(true);
+    setCreateExpanded(!isCreateOpen);
+  };
+
+  const clearFilters = () => {
+    setStatusFilter('all');
+    setSearchQuery('');
+  };
 
   const handleCreate = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -210,6 +274,8 @@ export function TeamPracticeView() {
       });
       setNewTitle('');
       setNewStatus('scheduled');
+      setUserToggledCreate(true);
+      setCreateExpanded(false);
       await refreshSessions();
       setSelectedId(createdId);
     } catch (error) {
@@ -307,6 +373,54 @@ export function TeamPracticeView() {
     }
   };
 
+  const startEditProblem = (problem: TeamProblemRecord) => {
+    if (!canManageSelected) return;
+    setConfirmDeleteProblemId(null);
+    setEditProblemError(null);
+    setEditingProblemId(problem.id);
+    setEditProblemTitle(problem.title);
+    setEditProblemUrl(problem.url);
+  };
+
+  const cancelEditProblem = () => {
+    setEditingProblemId(null);
+    setEditProblemError(null);
+  };
+
+  const handleSaveProblemEdit = async (
+    event: FormEvent<HTMLFormElement>,
+    problem: TeamProblemRecord,
+  ) => {
+    event.preventDefault();
+    if (!selectedSession || !canManageSelected) return;
+    setEditProblemError(null);
+
+    if (!isValidTeamProblemTitle(editProblemTitle)) {
+      setEditProblemError('Problem title must be between 1 and 160 characters.');
+      return;
+    }
+    if (!isValidTeamProblemUrl(editProblemUrl)) {
+      setEditProblemError('URL must be empty or start with http:// or https://.');
+      return;
+    }
+
+    setSavingProblemEdit(true);
+    try {
+      const db = getFirebaseClient().db;
+      await updateTeamProblem(db, teamId, selectedSession.id, problem.id, {
+        title: editProblemTitle,
+        url: editProblemUrl,
+        order: problem.order,
+      });
+      setEditingProblemId(null);
+      await refreshSessionDetails(selectedSession.id);
+    } catch (error) {
+      setEditProblemError(formatError(error, 'Unable to update problem.'));
+    } finally {
+      setSavingProblemEdit(false);
+    }
+  };
+
   const handleDeleteProblem = async (problemId: string) => {
     if (!selectedSession || !canManageSelected) return;
     setProblemError(null);
@@ -368,64 +482,94 @@ export function TeamPracticeView() {
         </span>
       </div>
 
-      {/* Create session */}
-      <section className="rounded-panel border border-line-subtle bg-surface-1 p-5 shadow-panel">
-        <h2 className="text-sm font-semibold text-content-primary">
-          New team session
-        </h2>
-        <form
-          onSubmit={(e) => void handleCreate(e)}
-          className="mt-3.5 grid gap-3 sm:grid-cols-3"
-          noValidate
-        >
-          <div className="sm:col-span-2">
-            <Input
-              label="Session title"
-              type="text"
-              required
-              maxLength={120}
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-              disabled={creating}
-              placeholder="e.g. Weekly Team Practice — Trees"
-            />
-          </div>
-          <Select
-            id="new-team-status"
-            label="Initial status"
-            value={newStatus}
-            onChange={(e) =>
-              setNewStatus(e.target.value as 'scheduled' | 'active')
-            }
-            disabled={creating}
-            className="capitalize"
+      {/* Collapsible create session */}
+      <section className="rounded-panel border border-line-subtle bg-surface-1 shadow-panel">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 sm:px-5">
+          <h2 className="min-w-0 text-sm font-semibold text-content-primary">
+            New team session
+          </h2>
+          <Button
+            type="button"
+            variant={isCreateOpen ? 'ghost' : 'primary'}
+            size="sm"
+            className="shrink-0 whitespace-nowrap"
+            aria-expanded={isCreateOpen}
+            aria-controls="team-create-session-panel"
+            onClick={toggleCreatePanel}
           >
-            {TEAM_SESSION_CREATE_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </Select>
-          <div className="flex flex-wrap items-center gap-3 pt-0.5 sm:col-span-3">
-            <Button type="submit" variant="primary" size="sm" disabled={creating}>
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              {creating ? 'Creating...' : 'Create team session'}
-            </Button>
-            {createError ? (
-              <p
-                role="alert"
-                className="rounded-control border border-danger/30 bg-danger-subtle px-2.5 py-1 text-xs text-danger"
-              >
-                {createError}
-              </p>
-            ) : null}
-          </div>
-        </form>
+            {isCreateOpen ? (
+              <>
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Hide</span>
+              </>
+            ) : (
+              <>
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>New session</span>
+              </>
+            )}
+          </Button>
+        </div>
+
+        {isCreateOpen ? (
+          <form
+            id="team-create-session-panel"
+            onSubmit={(e) => void handleCreate(e)}
+            className="grid gap-3 border-t border-line-subtle px-5 py-4 sm:grid-cols-3"
+            noValidate
+          >
+            <div className="sm:col-span-2">
+              <Input
+                id="new-team-title"
+                name="new-team-title"
+                label="Session title"
+                type="text"
+                required
+                maxLength={120}
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                disabled={creating}
+                placeholder="e.g. Weekly Team Practice — Trees"
+              />
+            </div>
+            <Select
+              id="new-team-status"
+              name="new-team-status"
+              label="Initial status"
+              value={newStatus}
+              onChange={(e) =>
+                setNewStatus(e.target.value as 'scheduled' | 'active')
+              }
+              disabled={creating}
+              className="capitalize"
+            >
+              {TEAM_SESSION_CREATE_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </Select>
+            <div className="flex flex-wrap items-center gap-3 pt-0.5 sm:col-span-3">
+              <Button type="submit" variant="primary" size="sm" disabled={creating}>
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                {creating ? 'Creating...' : 'Create team session'}
+              </Button>
+              {createError ? (
+                <p
+                  role="alert"
+                  className="rounded-control border border-danger/30 bg-danger-subtle px-2.5 py-1 text-xs text-danger"
+                >
+                  {createError}
+                </p>
+              ) : null}
+            </div>
+          </form>
+        ) : null}
       </section>
 
       {/* Session list + detail */}
       <div className="grid gap-6 lg:grid-cols-5">
-        <section className="space-y-3 lg:col-span-2">
+        <section className="min-w-0 space-y-3 lg:col-span-2">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-content-primary">
               Team sessions
@@ -443,6 +587,51 @@ export function TeamPracticeView() {
               Refresh
             </Button>
           </div>
+
+          {sessions.length > 0 ? (
+            <div className="space-y-2.5">
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-content-muted"
+                  aria-hidden="true"
+                />
+                <input
+                  id="team-session-search"
+                  name="team-session-search"
+                  type="search"
+                  aria-label="Search team sessions"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search sessions..."
+                  className="block h-8 w-full rounded-control border border-line-subtle bg-surface-1 pl-8 pr-3 text-xs text-content-primary placeholder:text-content-muted transition-colors hover:border-line-strong focus:border-accent"
+                />
+              </div>
+              <div
+                role="group"
+                aria-label="Filter team sessions by status"
+                className="flex flex-wrap gap-1.5"
+              >
+                {TEAM_FILTER_OPTIONS.map((opt) => {
+                  const active = statusFilter === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setStatusFilter(opt.value)}
+                      className={`rounded-control border px-2.5 py-1 text-xs font-medium transition-colors ${
+                        active
+                          ? 'border-accent/40 bg-accent-subtle text-accent'
+                          : 'border-line-subtle bg-surface-1 text-content-secondary hover:bg-surface-2 hover:text-content-primary'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
 
           {loadingList && sessions.length === 0 ? (
             <StatePanel
@@ -462,9 +651,22 @@ export function TeamPracticeView() {
               title="No team sessions yet"
               description="Create a shared team practice session above for active members to join."
             />
+          ) : filteredSessions.length === 0 ? (
+            <StatePanel
+              kind="empty"
+              title="No matching sessions"
+              description="No loaded team sessions match the current search or status filter."
+              action={
+                hasActiveFilter ? (
+                  <Button variant="secondary" size="sm" onClick={clearFilters}>
+                    Clear filters
+                  </Button>
+                ) : null
+              }
+            />
           ) : (
             <ul className="space-y-2" aria-label="Team practice sessions">
-              {sessions.map((session) => {
+              {filteredSessions.map((session) => {
                 const isSelected = session.id === selectedId;
                 return (
                   <li key={session.id}>
@@ -479,7 +681,7 @@ export function TeamPracticeView() {
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <span className="text-sm font-medium text-content-primary">
+                        <span className="min-w-0 break-words text-sm font-medium text-content-primary">
                           {session.title}
                         </span>
                         <StatusBadge
@@ -501,7 +703,7 @@ export function TeamPracticeView() {
           )}
         </section>
 
-        <section className="space-y-5 lg:col-span-3">
+        <section className="min-w-0 space-y-5 lg:col-span-3">
           {!selectedSession ? (
             <StatePanel
               kind="empty"
@@ -531,6 +733,8 @@ export function TeamPracticeView() {
                     noValidate
                   >
                     <Input
+                      id="edit-team-title"
+                      name="edit-team-title"
                       label="Title"
                       type="text"
                       required
@@ -541,6 +745,7 @@ export function TeamPracticeView() {
                     />
                     <Select
                       id="edit-team-status"
+                      name="edit-team-status"
                       label="Status"
                       value={editStatus}
                       onChange={(e) =>
@@ -557,6 +762,7 @@ export function TeamPracticeView() {
                     </Select>
                     <Textarea
                       id="edit-team-outcome"
+                      name="edit-team-outcome"
                       label={`Team outcome (${editOutcome.length}/500)`}
                       rows={3}
                       maxLength={500}
@@ -655,6 +861,8 @@ export function TeamPracticeView() {
                     noValidate
                   >
                     <Input
+                      id="new-team-problem-title"
+                      name="new-team-problem-title"
                       label="Problem title"
                       type="text"
                       required
@@ -665,6 +873,8 @@ export function TeamPracticeView() {
                       placeholder="e.g. Tree Diameter"
                     />
                     <Input
+                      id="new-team-problem-url"
+                      name="new-team-problem-url"
                       label="URL (optional)"
                       type="url"
                       maxLength={500}
@@ -709,59 +919,143 @@ export function TeamPracticeView() {
                   </p>
                 ) : (
                   <ul className="mt-4 divide-y divide-line-subtle border-t border-line-subtle">
-                    {problems.map((problem) => (
-                      <li
-                        key={problem.id}
-                        className="flex flex-wrap items-center justify-between gap-3 py-3"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium text-content-primary">
-                            {problem.title}
-                          </p>
-                          {problem.url ? (
-                            <a
-                              href={problem.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="mt-0.5 inline-flex items-center gap-1 text-xs text-accent hover:text-accent-hover hover:underline"
-                            >
-                              <span>Open problem link</span>
-                              <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                            </a>
-                          ) : null}
-                        </div>
+                    {problems.map((problem) => {
+                      const isEditing = canManageSelected && editingProblemId === problem.id;
+                      const hostname = extractProblemHostname(problem.url);
 
-                        {canManageSelected ? (
-                          confirmDeleteProblemId === problem.id ? (
-                            <div className="inline-flex items-center gap-1">
-                              <Button
-                                size="sm"
-                                variant="danger"
-                                onClick={() => void handleDeleteProblem(problem.id)}
-                              >
-                                Delete
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => setConfirmDeleteProblemId(null)}
-                              >
-                                Cancel
-                              </Button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              aria-label={`Remove ${problem.title}`}
-                              onClick={() => setConfirmDeleteProblemId(problem.id)}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-control text-content-muted transition-colors hover:bg-danger-subtle hover:text-danger"
+                      if (isEditing) {
+                        return (
+                          <li key={problem.id} className="py-3">
+                            <form
+                              onSubmit={(e) => void handleSaveProblemEdit(e, problem)}
+                              className="space-y-3 rounded-control border border-line-subtle bg-surface-2 p-3"
+                              noValidate
                             >
-                              <Trash2 className="h-4 w-4" aria-hidden="true" />
-                            </button>
-                          )
-                        ) : null}
-                      </li>
-                    ))}
+                              <div className="grid gap-3 sm:grid-cols-2">
+                                <Input
+                                  id={`edit-team-prob-title-${problem.id}`}
+                                  name={`edit-team-prob-title-${problem.id}`}
+                                  label="Problem title"
+                                  type="text"
+                                  required
+                                  maxLength={160}
+                                  value={editProblemTitle}
+                                  onChange={(e) => setEditProblemTitle(e.target.value)}
+                                  disabled={savingProblemEdit}
+                                />
+                                <Input
+                                  id={`edit-team-prob-url-${problem.id}`}
+                                  name={`edit-team-prob-url-${problem.id}`}
+                                  label="URL (optional)"
+                                  type="url"
+                                  maxLength={500}
+                                  value={editProblemUrl}
+                                  onChange={(e) => setEditProblemUrl(e.target.value)}
+                                  disabled={savingProblemEdit}
+                                  placeholder="https://..."
+                                />
+                              </div>
+                              {editProblemError ? (
+                                <p
+                                  role="alert"
+                                  className="rounded-control border border-danger/30 bg-danger-subtle px-2.5 py-1 text-xs text-danger"
+                                >
+                                  {editProblemError}
+                                </p>
+                              ) : null}
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Button
+                                  type="submit"
+                                  variant="primary"
+                                  size="sm"
+                                  disabled={savingProblemEdit}
+                                >
+                                  {savingProblemEdit ? 'Saving...' : 'Save'}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={savingProblemEdit}
+                                  onClick={cancelEditProblem}
+                                >
+                                  Cancel
+                                </Button>
+                              </div>
+                            </form>
+                          </li>
+                        );
+                      }
+
+                      return (
+                        <li
+                          key={problem.id}
+                          className="flex flex-col gap-2.5 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-3"
+                        >
+                          <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                            <span className="mt-0.5 shrink-0 font-mono text-xs tabular-nums text-content-muted">
+                              #{problem.order + 1}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="break-words text-sm font-medium text-content-primary">
+                                {problem.title}
+                              </p>
+                              {hostname ? (
+                                <a
+                                  href={problem.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="mt-0.5 inline-flex max-w-full items-center gap-1 break-all font-mono text-xs text-accent hover:text-accent-hover hover:underline"
+                                >
+                                  <span className="truncate">{hostname}</span>
+                                  <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                </a>
+                              ) : null}
+                            </div>
+                          </div>
+
+                          {canManageSelected ? (
+                            confirmDeleteProblemId === problem.id ? (
+                              <div className="inline-flex items-center gap-1 pl-6 sm:pl-0">
+                                <Button
+                                  size="sm"
+                                  variant="danger"
+                                  onClick={() => void handleDeleteProblem(problem.id)}
+                                >
+                                  Delete
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => setConfirmDeleteProblemId(null)}
+                                >
+                                  Cancel
+                                </Button>
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-1 pl-6 sm:pl-0">
+                                <button
+                                  type="button"
+                                  aria-label={`Edit ${problem.title}`}
+                                  onClick={() => startEditProblem(problem)}
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-control text-content-muted transition-colors hover:bg-surface-2 hover:text-content-primary"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`Remove ${problem.title}`}
+                                  onClick={() => setConfirmDeleteProblemId(problem.id)}
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-control text-content-muted transition-colors hover:bg-danger-subtle hover:text-danger"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                </button>
+                              </div>
+                            )
+                          ) : null}
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </div>
@@ -792,6 +1086,7 @@ export function TeamPracticeView() {
                       </label>
                       <select
                         id="my-participation-status"
+                        name="my-participation-status"
                         value={myParticipation.status}
                         disabled={participantBusy}
                         onChange={(e) =>
@@ -810,6 +1105,26 @@ export function TeamPracticeView() {
                     </div>
                   )}
                 </div>
+
+                {participantBreakdown.length > 0 ? (
+                  <p
+                    className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs tabular-nums text-content-secondary"
+                    aria-label="Participant status breakdown"
+                  >
+                    {participantBreakdown.map((item, idx) => (
+                      <span key={item.status} className="inline-flex items-center gap-2">
+                        {idx > 0 ? (
+                          <span aria-hidden="true" className="text-content-muted">
+                            ·
+                          </span>
+                        ) : null}
+                        <span>
+                          {item.count} {item.status}
+                        </span>
+                      </span>
+                    ))}
+                  </p>
+                ) : null}
 
                 {participantError ? (
                   <p
