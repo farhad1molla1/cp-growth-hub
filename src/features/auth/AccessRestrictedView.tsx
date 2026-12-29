@@ -4,16 +4,14 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { StatePanel } from '../../components/ui/StatePanel';
 import { useAuth } from './AuthContext';
+import {
+  clearPendingInviteCode,
+  readPendingInviteCode,
+} from './authHelpers';
 
 export interface AccessRestrictedViewProps {
   reason: 'non-member' | 'removed';
   email: string | null;
-}
-
-function getInitialInviteFromUrl(): string {
-  if (typeof window === 'undefined') return '';
-  const params = new URLSearchParams(window.location.search);
-  return params.get('invite')?.trim() ?? '';
 }
 
 export function AccessRestrictedView({
@@ -21,7 +19,7 @@ export function AccessRestrictedView({
   email,
 }: AccessRestrictedViewProps) {
   const { signOut, acceptTeamInvitation } = useAuth();
-  const [inviteCode, setInviteCode] = useState(getInitialInviteFromUrl);
+  const [inviteCode, setInviteCode] = useState(readPendingInviteCode);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,14 +47,19 @@ export function AccessRestrictedView({
           : '';
       if (code === 'permission-denied') {
         setError(
-          'This invitation could not be accepted. Verify the code matches your verified email and is still active.',
+          'This invitation could not be accepted. Verify the code matches your verified email and is still active, or ask your Team Admin for a new invitation.',
         );
       } else {
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to accept invitation.',
-        );
+        const message =
+          err instanceof Error ? err.message : 'Unable to accept invitation.';
+        if (
+          message.includes('revoked') ||
+          message.includes('expired') ||
+          message.includes('already been used')
+        ) {
+          clearPendingInviteCode();
+        }
+        setError(message);
       }
     } finally {
       setSubmitting(false);

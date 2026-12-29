@@ -1,4 +1,5 @@
-import { CheckCircle2, LogOut, Palette, Shield, UserCircle2 } from 'lucide-react';
+import { CheckCircle2, KeyRound, LogOut, Palette, Shield, UserCircle2 } from 'lucide-react';
+import { useState } from 'react';
 import { ThemeSelector } from '../../components/theme/ThemeToggle';
 import { Button } from '../../components/ui/Button';
 import { StatePanel } from '../../components/ui/StatePanel';
@@ -6,7 +7,10 @@ import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useAuth } from '../auth/AuthContext';
 
 export function AccountView() {
-  const { access, signOut } = useAuth();
+  const { access, signOut, requestPasswordReset } = useAuth();
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
+  const [resetError, setResetError] = useState<string | null>(null);
 
   if (access.state !== 'active-member') {
     return (
@@ -17,6 +21,25 @@ export function AccountView() {
       />
     );
   }
+
+  const handlePasswordReset = async () => {
+    if (!access.email || resetBusy) return;
+    setResetBusy(true);
+    setResetNotice(null);
+    setResetError(null);
+    try {
+      const msg = await requestPasswordReset(access.email);
+      setResetNotice(msg);
+    } catch (error) {
+      setResetError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to send password reset email.',
+      );
+    } finally {
+      setResetBusy(false);
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -107,16 +130,45 @@ export function AccountView() {
             </div>
           </div>
 
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void signOut()}
-            className="self-start sm:self-center"
-          >
-            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-            Sign out
-          </Button>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+            {access.email ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={resetBusy}
+                onClick={() => void handlePasswordReset()}
+              >
+                <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                {resetBusy ? 'Sending...' : 'Send password reset email'}
+              </Button>
+            ) : null}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void signOut()}
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              Sign out
+            </Button>
+          </div>
         </div>
+
+        {resetNotice ? (
+          <p
+            role="status"
+            className="mt-4 rounded-control border border-success/30 bg-success-subtle px-3 py-2 text-sm text-success"
+          >
+            {resetNotice}
+          </p>
+        ) : null}
+        {resetError ? (
+          <p
+            role="alert"
+            className="mt-4 rounded-control border border-danger/30 bg-danger-subtle px-3 py-2 text-sm text-danger"
+          >
+            {resetError}
+          </p>
+        ) : null}
       </section>
     </div>
   );

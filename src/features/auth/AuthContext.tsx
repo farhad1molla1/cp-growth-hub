@@ -1,9 +1,12 @@
 import {
+  createUserWithEmailAndPassword,
   onAuthStateChanged,
   reload,
   sendEmailVerification,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
+  type ActionCodeSettings,
   type User,
 } from 'firebase/auth';
 import {
@@ -30,14 +33,37 @@ import {
   resolveAccessState,
   type AccessState,
 } from './access';
+import {
+  PASSWORD_RESET_SUCCESS_MESSAGE,
+  buildAppContinueUrl,
+  clearPendingInviteCode,
+  formatAuthError,
+  getAuthErrorCode,
+  readPendingInviteCode,
+  storePendingInviteCode,
+  validatePasswordResetEmail,
+} from './authHelpers';
+import { isValidEmail, isValidInviteId } from '../invitations/validation';
 
 export type AuthProviderStatus = 'loading' | 'ready' | 'config-error' | 'error';
+
+export interface SignUpInvitationResult {
+  verificationEmailSent: boolean;
+  verificationError?: string;
+}
 
 export interface AuthContextValue {
   status: AuthProviderStatus;
   access: AccessState;
   errorMessage: string | null;
+  verificationDeliveryError: string | null;
   signIn: (email: string, password: string) => Promise<void>;
+  signUpWithInvitation: (
+    inviteCode: string,
+    email: string,
+    password: string,
+  ) => Promise<SignUpInvitationResult>;
+  requestPasswordReset: (email: string) => Promise<string>;
   signOut: () => Promise<void>;
   resendVerificationEmail: () => Promise<void>;
   refreshVerificationStatus: () => Promise<void>;
@@ -52,36 +78,16 @@ export interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function formatAuthError(error: unknown): string {
-  const code =
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    typeof (error as { code: unknown }).code === 'string'
-      ? (error as { code: string }).code
-      : '';
-
-  switch (code) {
-    case 'auth/invalid-credential':
-    case 'auth/wrong-password':
-    case 'auth/user-not-found':
-    case 'auth/invalid-email':
-      return 'Invalid email or password.';
-    case 'auth/too-many-requests':
-      return 'Too many attempts. Please wait a moment and try again.';
-    case 'auth/network-request-failed':
-      return 'Unable to reach the authentication service. Verify your connection or local emulator.';
-    case 'permission-denied':
-      return 'Access was denied by security rules.';
-    default:
-      return 'An authentication error occurred. Please try again.';
-  }
+function makeActionCodeSettings(inviteCode?: string): ActionCodeSettings | undefined {
+  const url = buildAppContinueUrl(inviteCode);
+  return url ? { url, handleCodeInApp: false } : undefined;
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthProviderStatus>('loading');
   const [access, setAccess] = useState<AccessState>({ state: 'unauthenticated' });
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [verificationDeliveryError, setVerificationDeliveryError] = useState<string | null>(null);
 
   const clientRef = useRef<FirebaseClient | null>(null);
   const requestSeqRef = useRef(0);
@@ -108,6 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    setVerificationDeliveryError(null);
     const client = clientRef.current;
     if (!client) {
       setStatus('config-error');
@@ -186,12 +193,95 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const signUpWithInvitation = useCallback(
+    async (
+      inviteCode: string,
+      email: string,
+      password: string,
+    ): Promise<SignUpInvitationResult> => {
+      const client = clientRef.current;
+      if (!client) {
+        throw new Error('Firebase client is not configured.');
+      }
+
+      const trimmedInvite = inviteCode.trim();
+      const trimmedEmail = email.trim();
+
+      if (!isValidInviteId(trimmedInvite)) {
+        throw new Error('Enter a valid invitation code provided by your Team Admin.');
+      }
+      if (!isValidEmail(trimmedEmail)) {
+        throw new Error('Enter a valid email address.');
+      }
+
+      // Preserve only the invitation code before account creation triggers auth state change.
+      storePendingInviteCode(trimmedInvite);
+      setErrorMessage(null);
+      setVerificationDeliveryError(null);
+
+      let user: User;
+      try {
+        const cred = await createUserWithEmailAndPassword(
+          client.auth,
+          trimmedEmail,
+          password,
+        );
+        user = cred.user;
+      } catch (error) {
+        const msg = formatAuthError(error);
+        setErrorMessage(msg);
+        throw new Error(msg);
+      }
+
+      try {
+        await sendEmailVerification(user, makeActionCodeSettings(trimmedInvite));
+        return { verificationEmailSent: true };
+      } catch (error) {
+        const msg = formatAuthError(error);
+        setVerificationDeliveryError(
+          `Your account was created, but we could not send the verification email yet. ${msg}`,
+        );
+        return { verificationEmailSent: false, verificationError: msg };
+      }
+    },
+    [],
+  );
+
+  const requestPasswordReset = useCallback(async (email: string): Promise<string> => {
+    const client = clientRef.current;
+    if (!client) {
+      throw new Error('Firebase client is not configured.');
+    }
+
+    const validationError = validatePasswordResetEmail(email);
+    if (validationError) {
+      throw new Error(validationError);
+    }
+
+    try {
+      await sendPasswordResetEmail(
+        client.auth,
+        email.trim(),
+        makeActionCodeSettings(),
+      );
+      return PASSWORD_RESET_SUCCESS_MESSAGE;
+    } catch (error) {
+      const code = getAuthErrorCode(error);
+      // Never reveal whether an email address is registered.
+      if (code === 'auth/user-not-found') {
+        return PASSWORD_RESET_SUCCESS_MESSAGE;
+      }
+      throw new Error(formatAuthError(error));
+    }
+  }, []);
+
   const signOut = useCallback(async () => {
     const client = clientRef.current;
     // Clear in-memory state immediately before awaiting sign-out.
     requestSeqRef.current += 1;
     setAccess({ state: 'unauthenticated' });
     setErrorMessage(null);
+    setVerificationDeliveryError(null);
     if (!client) {
       setStatus('config-error');
       return;
@@ -206,8 +296,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!currentUser) {
       throw new Error('No authenticated account found.');
     }
+    const pendingInvite = readPendingInviteCode();
     try {
-      await sendEmailVerification(currentUser);
+      await sendEmailVerification(
+        currentUser,
+        makeActionCodeSettings(pendingInvite || undefined),
+      );
+      setVerificationDeliveryError(null);
     } catch (error) {
       throw new Error(formatAuthError(error));
     }
@@ -221,15 +316,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setStatus('ready');
       return;
     }
-    setStatus('loading');
     try {
       await reload(currentUser);
       // Force-refresh ID token so Firestore Security Rules immediately see updated email_verified claim.
       await currentUser.getIdToken(true);
       await resolveForUser(client.auth.currentUser);
     } catch (error) {
-      setErrorMessage(formatAuthError(error));
-      setStatus('error');
+      // Throw so VerificationRequiredView can display a recoverable inline error
+      // instead of trapping the user on the global error screen.
+      throw new Error(formatAuthError(error));
     }
   }, [resolveForUser]);
 
@@ -246,6 +341,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         email: currentUser.email,
         emailVerified: currentUser.emailVerified,
       });
+      clearPendingInviteCode();
       await resolveForUser(currentUser);
     },
     [resolveForUser],
@@ -295,7 +391,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       status,
       access,
       errorMessage,
+      verificationDeliveryError,
       signIn,
+      signUpWithInvitation,
+      requestPasswordReset,
       signOut,
       resendVerificationEmail,
       refreshVerificationStatus,
@@ -308,7 +407,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       status,
       access,
       errorMessage,
+      verificationDeliveryError,
       signIn,
+      signUpWithInvitation,
+      requestPasswordReset,
       signOut,
       resendVerificationEmail,
       refreshVerificationStatus,
