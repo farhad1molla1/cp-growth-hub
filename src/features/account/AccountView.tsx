@@ -1,5 +1,7 @@
+import { CheckCircle2, LogOut, Shield, UserCircle2 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { StatePanel } from '../../components/ui/StatePanel';
+import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useAuth } from '../auth/AuthContext';
 
 export function AccountView() {
@@ -16,36 +18,78 @@ export function AccountView() {
   }
 
   return (
-    <div className="space-y-6">
-      <section className="rounded-lg border border-slate-200 bg-white p-6">
-        <h2 className="text-sm font-semibold text-slate-900">Session details</h2>
+    <div className="space-y-5">
+      {/* Account identity */}
+      <section className="rounded-panel border border-line-subtle bg-surface-1 p-5 sm:p-6">
+        <div className="flex items-center gap-2">
+          <UserCircle2
+            className="h-4 w-4 shrink-0 text-content-muted"
+            aria-hidden="true"
+          />
+          <h2 className="text-sm font-semibold text-content-primary">
+            Account identity
+          </h2>
+        </div>
+
         <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
-          <div>
-            <dt className="text-slate-500">Email</dt>
-            <dd className="mt-0.5 font-medium text-slate-900">
+          <div className="min-w-0">
+            <dt className="text-xs font-medium text-content-muted">Email</dt>
+            <dd className="mt-1 break-all font-medium text-content-primary">
               {access.email ?? 'Not available'}
             </dd>
           </div>
-          <div>
-            <dt className="text-slate-500">Verification</dt>
-            <dd className="mt-0.5 font-medium text-teal-800">Verified</dd>
-          </div>
-          <div>
-            <dt className="text-slate-500">Role (read-only)</dt>
-            <dd className="mt-0.5 font-medium capitalize text-slate-900">
+          <div className="min-w-0">
+            <dt className="text-xs font-medium text-content-muted">
+              Role (read-only)
+            </dt>
+            <dd className="mt-1 font-medium capitalize text-content-primary">
               {access.role}
             </dd>
           </div>
-          <div>
-            <dt className="text-slate-500">Team</dt>
-            <dd className="mt-0.5 font-mono text-xs text-slate-800">
+          <div className="min-w-0 sm:col-span-2">
+            <dt className="text-xs font-medium text-content-muted">Team ID</dt>
+            <dd className="mt-1 break-all font-mono text-xs text-content-secondary">
               {access.teamId}
             </dd>
           </div>
         </dl>
+      </section>
 
-        <div className="mt-6 border-t border-slate-200 pt-4">
-          <Button variant="secondary" size="sm" onClick={() => void signOut()}>
+      {/* Security & session */}
+      <section className="rounded-panel border border-line-subtle bg-surface-1 p-5 sm:p-6">
+        <div className="flex items-center gap-2">
+          <Shield
+            className="h-4 w-4 shrink-0 text-accent"
+            aria-hidden="true"
+          />
+          <h2 className="text-sm font-semibold text-content-primary">
+            Security and session
+          </h2>
+        </div>
+
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-content-muted">
+              Email verification
+            </p>
+            <div className="mt-1.5 flex items-center gap-2">
+              <StatusBadge tone="success" className="gap-1">
+                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                Verified
+              </StatusBadge>
+              <span className="text-xs text-content-secondary">
+                Required for team access
+              </span>
+            </div>
+          </div>
+
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void signOut()}
+            className="self-start sm:self-center"
+          >
+            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
             Sign out
           </Button>
         </div>
