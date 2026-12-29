@@ -369,7 +369,7 @@ export function TeamPracticeView() {
       </div>
 
       {/* Create session */}
-      <section className="rounded-panel border border-line-subtle bg-surface-1 p-5">
+      <section className="rounded-panel border border-line-subtle bg-surface-1 p-5 shadow-panel">
         <h2 className="text-sm font-semibold text-content-primary">
           New team session
         </h2>
@@ -489,7 +489,7 @@ export function TeamPracticeView() {
                           {session.status}
                         </StatusBadge>
                       </div>
-                      <p className="mt-1.5 font-mono text-[11px] text-content-muted">
+                      <p className="mt-1.5 font-mono text-xs tabular-nums text-content-muted">
                         {session.createdBy === uid ? 'Created by you · ' : ''}
                         Updated {formatDate(session.updatedAtMs)}
                       </p>
@@ -511,7 +511,7 @@ export function TeamPracticeView() {
           ) : (
             <>
               {/* Metadata card */}
-              <div className="rounded-panel border border-line-subtle bg-surface-1 p-5">
+              <div className="rounded-panel border border-line-subtle bg-surface-1 p-5 shadow-panel">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold text-content-primary">
                     Session details
@@ -643,7 +643,7 @@ export function TeamPracticeView() {
               </div>
 
               {/* Shared problems */}
-              <div className="rounded-panel border border-line-subtle bg-surface-1 p-5">
+              <div className="rounded-panel border border-line-subtle bg-surface-1 p-5 shadow-panel">
                 <h2 className="text-sm font-semibold text-content-primary">
                   Shared problem list
                 </h2>
@@ -767,7 +767,7 @@ export function TeamPracticeView() {
               </div>
 
               {/* Participation */}
-              <div className="rounded-panel border border-line-subtle bg-surface-1 p-5">
+              <div className="rounded-panel border border-line-subtle bg-surface-1 p-5 shadow-panel">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h2 className="text-sm font-semibold text-content-primary">
                     Participation

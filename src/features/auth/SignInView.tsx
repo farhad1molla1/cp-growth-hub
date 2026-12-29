@@ -36,7 +36,7 @@ export function SignInView() {
   const displayedError = localError ?? errorMessage;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-app px-4 py-12 text-content-primary">
+    <div className="flex min-h-screen items-center justify-center bg-transparent px-4 py-12 text-content-primary">
       <div className="w-full max-w-sm space-y-6">
         <div className="space-y-2">
           <BrandMark subtitle="Private team workspace" />

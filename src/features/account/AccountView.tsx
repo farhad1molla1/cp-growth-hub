@@ -1,4 +1,5 @@
-import { CheckCircle2, LogOut, Shield, UserCircle2 } from 'lucide-react';
+import { CheckCircle2, LogOut, Palette, Shield, UserCircle2 } from 'lucide-react';
+import { ThemeSelector } from '../../components/theme/ThemeToggle';
 import { Button } from '../../components/ui/Button';
 import { StatePanel } from '../../components/ui/StatePanel';
 import { StatusBadge } from '../../components/ui/StatusBadge';
@@ -20,7 +21,7 @@ export function AccountView() {
   return (
     <div className="space-y-5">
       {/* Account identity */}
-      <section className="rounded-panel border border-line-subtle bg-surface-1 p-5 sm:p-6">
+      <section className="rounded-panel border border-line-subtle bg-surface-1 p-5 shadow-panel sm:p-6">
         <div className="flex items-center gap-2">
           <UserCircle2
             className="h-4 w-4 shrink-0 text-content-muted"
@@ -55,8 +56,31 @@ export function AccountView() {
         </dl>
       </section>
 
+      {/* Appearance */}
+      <section className="rounded-panel border border-line-subtle bg-surface-1 p-5 shadow-panel sm:p-6">
+        <div className="flex items-center gap-2">
+          <Palette
+            className="h-4 w-4 shrink-0 text-content-muted"
+            aria-hidden="true"
+          />
+          <h2 className="text-sm font-semibold text-content-primary">
+            Appearance
+          </h2>
+        </div>
+
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-content-muted">Theme</p>
+            <p className="mt-1 text-xs text-content-secondary">
+              Saved locally in this browser only. Light mode is the default.
+            </p>
+          </div>
+          <ThemeSelector />
+        </div>
+      </section>
+
       {/* Security & session */}
-      <section className="rounded-panel border border-line-subtle bg-surface-1 p-5 sm:p-6">
+      <section className="rounded-panel border border-line-subtle bg-surface-1 p-5 shadow-panel sm:p-6">
         <div className="flex items-center gap-2">
           <Shield
             className="h-4 w-4 shrink-0 text-accent"

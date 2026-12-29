@@ -9,6 +9,7 @@ import {
   type NavItem,
 } from '../../app/navigation';
 import { BrandMark } from './BrandMark';
+import { ThemeToggle } from '../theme/ThemeToggle';
 
 export interface AppShellProps {
   activeRoute: AppRoute;
@@ -32,7 +33,7 @@ function GroupedNav({
   mobile = false,
 }: GroupedNavProps) {
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {NAV_GROUP_ORDER.map((group) => {
         const groupItems = items.filter((item) => item.group === group);
         if (groupItems.length === 0) return null;
@@ -43,11 +44,11 @@ function GroupedNav({
           <div key={group} role="group" aria-labelledby={headingId}>
             <div
               id={headingId}
-              className="mb-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-content-muted"
+              className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-content-muted"
             >
               {NAV_GROUP_LABELS[group]}
             </div>
-            <div className="space-y-0.5">
+            <div className="space-y-1">
               {groupItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = item.id === activeRoute;
@@ -57,8 +58,8 @@ function GroupedNav({
                     type="button"
                     aria-current={isActive ? 'page' : undefined}
                     onClick={() => onSelect(item.id)}
-                    className={`relative flex w-full items-center gap-2.5 rounded-control px-2.5 text-left text-sm font-medium transition-colors ${
-                      mobile ? 'min-h-[40px] py-2' : 'h-9'
+                    className={`relative flex w-full items-center gap-3 rounded-control px-3 text-left text-sm font-medium transition-colors ${
+                      mobile ? 'min-h-[42px] py-2' : 'h-9'
                     } ${
                       isActive
                         ? 'bg-accent-subtle/60 text-content-primary ring-1 ring-inset ring-accent/25'
@@ -127,16 +128,16 @@ export function AppShell({
   }, [mobileMenuOpen]);
 
   return (
-    <div className="min-h-screen bg-app text-content-primary lg:flex">
+    <div className="min-h-screen bg-transparent text-content-primary lg:flex">
       {/* Desktop sidebar */}
-      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-60 lg:shrink-0 lg:flex-col lg:border-r lg:border-line-subtle lg:bg-sidebar">
-        <div className="flex h-14 shrink-0 items-center border-b border-line-subtle px-4">
+      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-line-subtle lg:bg-sidebar">
+        <div className="flex h-14 shrink-0 items-center border-b border-line-subtle px-5">
           <BrandMark />
         </div>
 
         <nav
           aria-label="Primary navigation"
-          className="flex-1 overflow-y-auto px-3 py-4"
+          className="flex-1 overflow-y-auto px-4 py-5"
         >
           <GroupedNav
             items={visibleItems}
@@ -145,14 +146,17 @@ export function AppShell({
           />
         </nav>
 
-        <div className="shrink-0 border-t border-line-subtle px-4 py-3">
+        <div className="shrink-0 border-t border-line-subtle px-5 py-3.5">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="truncate font-medium text-content-secondary">
               CP Growth Hub
             </span>
-            <span className="shrink-0 rounded-control border border-line-subtle bg-surface-1 px-1.5 py-0.5 font-mono text-[11px] leading-4 text-content-muted">
-              v0.1
-            </span>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <span className="rounded-control border border-line-subtle bg-surface-1 px-1.5 py-0.5 font-mono text-[11px] leading-4 text-content-muted">
+                v0.1
+              </span>
+              <ThemeToggle />
+            </div>
           </div>
         </div>
       </aside>
@@ -188,12 +192,12 @@ export function AppShell({
               setMobileMenuOpen(false);
               menuButtonRef.current?.focus();
             }}
-            className="fixed inset-0 z-20 bg-black/60 lg:hidden"
+            className="fixed inset-0 z-20 bg-scrim lg:hidden"
           />
           <nav
             id="mobile-nav"
             aria-label="Mobile navigation"
-            className="fixed inset-x-0 top-14 z-30 max-h-[calc(100vh-3.5rem)] overflow-y-auto border-b border-line-subtle bg-sidebar px-3 py-4 lg:hidden"
+            className="fixed inset-x-0 top-14 z-30 max-h-[calc(100vh-3.5rem)] overflow-y-auto border-b border-line-subtle bg-sidebar px-4 py-4 lg:hidden"
           >
             <GroupedNav
               items={visibleItems}
@@ -201,13 +205,16 @@ export function AppShell({
               onSelect={handleSelect}
               mobile
             />
-            <div className="mt-4 flex items-center justify-between border-t border-line-subtle px-2.5 pt-3 text-xs">
+            <div className="mt-4 flex items-center justify-between border-t border-line-subtle px-3 pt-3.5 text-xs">
               <span className="font-medium text-content-secondary">
                 CP Growth Hub
               </span>
-              <span className="rounded-control border border-line-subtle bg-surface-1 px-1.5 py-0.5 font-mono text-[11px] leading-4 text-content-muted">
-                v0.1
-              </span>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <span className="rounded-control border border-line-subtle bg-surface-1 px-1.5 py-0.5 font-mono text-[11px] leading-4 text-content-muted">
+                  v0.1
+                </span>
+                <ThemeToggle />
+              </div>
             </div>
           </nav>
         </>
@@ -215,7 +222,7 @@ export function AppShell({
 
       {/* Main workspace */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="border-b border-line-subtle bg-app px-4 py-5 sm:px-6 lg:px-8">
+        <header className="border-b border-line-subtle bg-surface-1 px-4 py-5 sm:px-6 lg:px-8">
           <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div className="min-w-0">
               <h1 className="text-xl font-semibold tracking-tight text-content-primary">

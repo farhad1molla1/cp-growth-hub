@@ -2,25 +2,75 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  color-scheme: dark;
+/* Light Mode — clean white-first default inspired by crisp CP platforms (never warm/gray). */
+:root,
+[data-theme='light'] {
+  color-scheme: light;
 
   /* Space-separated RGB channels enable Tailwind v3 opacity modifiers (e.g. bg-accent-subtle/60). */
   /* Core surfaces */
-  --app-bg: 11 15 20;          /* #0b0f14 */
-  --sidebar-bg: 14 20 27;      /* #0e141b */
-  --surface-1: 20 28 37;       /* #141c25 */
-  --surface-2: 26 37 48;       /* #1a2530 */
-  --surface-3: 32 43 54;       /* #202b36 */
+  --app-bg: 255 255 255;          /* #FFFFFF */
+  --sidebar-bg: 250 251 252;      /* #FAFBFC */
+  --surface-1: 255 255 255;       /* #FFFFFF */
+  --surface-2: 246 248 250;       /* #F6F8FA */
+  --surface-3: 235 240 245;       /* #EBF0F5 */
+
+  /* Borders (soft, eye-soothing cool neutral hairlines) */
+  --border-subtle: 228 233 238;   /* #E4E9EE */
+  --border-strong: 203 213 222;   /* #CBD5DE */
+
+  /* Typography hierarchy (darker, crisp readability on #FFFFFF without pure black) */
+  --text-primary: 11 18 32;       /* #0B1220 */
+  --text-secondary: 44 58 71;     /* #2C3A47 */
+  --text-muted: 71 85 105;        /* #475569 */
+
+  /* Primary accent (clean emerald/teal) */
+  --accent-primary: 13 130 112;   /* #0D8270 */
+  --accent-hover: 10 107 93;      /* #0A6B5D */
+  --accent-subtle: 232 246 243;   /* #E8F6F3 */
+  --accent-contrast: 255 255 255; /* #FFFFFF */
+
+  /* Semantic states */
+  --info: 29 78 216;              /* #1D4ED8 */
+  --info-subtle: 239 246 255;     /* #EFF6FF */
+  --success: 4 120 87;            /* #047857 */
+  --success-subtle: 236 253 245;  /* #ECFDF5 */
+  --warning: 180 83 9;            /* #B45309 */
+  --warning-subtle: 255 251 235;  /* #FFFBEB */
+  --danger: 185 28 28;            /* #B91C1C */
+  --danger-subtle: 254 242 242;   /* #FEF2F2 */
+
+  /* Focus ring & elevation */
+  --focus-ring: 13 130 112;       /* #0D8270 */
+  --backdrop-scrim: 15 23 42;     /* #0F172A */
+  --backdrop-alpha: 0.35;
+  --shadow-panel: 0 1px 3px rgb(15 23 32 / 0.045), 0 1px 2px rgb(15 23 32 / 0.025);
+
+  /* Original CP geometric background motif on pure white */
+  --bg-motif-image: url('/bg-motif-light.svg');
+  --bg-motif-size: 360px 360px;
+  --bg-motif-position: 0 0;
+}
+
+/* Dark Mode — preserved graphite and emerald identity (unchanged). */
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Core surfaces */
+  --app-bg: 11 15 20;             /* #0b0f14 */
+  --sidebar-bg: 14 20 27;         /* #0e141b */
+  --surface-1: 20 28 37;          /* #141c25 */
+  --surface-2: 26 37 48;          /* #1a2530 */
+  --surface-3: 32 43 54;          /* #202b36 */
 
   /* Borders */
-  --border-subtle: 41 53 65;   /* #293541 */
-  --border-strong: 58 72 86;   /* #3a4856 */
+  --border-subtle: 41 53 65;      /* #293541 */
+  --border-strong: 58 72 86;      /* #3a4856 */
 
-  /* Typography hierarchy (--text-muted adjusted from #738293 to #7E8D9E for >=4.5:1 AA on surface-1) */
-  --text-primary: 232 238 244; /* #e8eef4 */
-  --text-secondary: 154 168 182; /* #9aa8b6 */
-  --text-muted: 126 141 158;   /* #7e8d9e */
+  /* Typography hierarchy (--text-muted >=4.5:1 AA on surface-1) */
+  --text-primary: 232 238 244;    /* #e8eef4 */
+  --text-secondary: 154 168 182;  /* #9aa8b6 */
+  --text-muted: 126 141 158;      /* #7e8d9e */
 
   /* Primary accent (restrained emerald/teal) */
   --accent-primary: 52 211 160;   /* #34d3a0 */
@@ -29,17 +79,25 @@
   --accent-contrast: 7 32 25;     /* #072019 */
 
   /* Semantic states */
-  --info: 96 165 250;          /* #60a5fa */
-  --info-subtle: 21 40 61;     /* #15283d */
-  --success: 52 211 153;       /* #34d399 */
-  --success-subtle: 20 50 41;  /* #143229 */
-  --warning: 251 191 36;       /* #fbbf24 */
-  --warning-subtle: 51 39 17;  /* #332711 */
-  --danger: 248 113 113;       /* #f87171 */
-  --danger-subtle: 53 27 30;   /* #351b1e */
+  --info: 96 165 250;             /* #60a5fa */
+  --info-subtle: 21 40 61;        /* #15283d */
+  --success: 52 211 153;          /* #34d399 */
+  --success-subtle: 20 50 41;     /* #143229 */
+  --warning: 251 191 36;          /* #fbbf24 */
+  --warning-subtle: 51 39 17;     /* #332711 */
+  --danger: 248 113 113;          /* #f87171 */
+  --danger-subtle: 53 27 30;      /* #351b1e */
 
-  /* Focus ring */
-  --focus-ring: 52 211 160;    /* #34d3a0 */
+  /* Focus ring & elevation */
+  --focus-ring: 52 211 160;       /* #34d3a0 */
+  --backdrop-scrim: 0 0 0;        /* #000000 */
+  --backdrop-alpha: 0.6;
+  --shadow-panel: none;
+
+  /* Original Dark Mode CP geometric background motif on deep graphite */
+  --bg-motif-image: url('/bg-motif-dark.svg');
+  --bg-motif-size: 360px 360px;
+  --bg-motif-position: 0 0;
 }
 
 @layer base {
@@ -47,12 +105,25 @@
   html {
     background-color: rgb(var(--app-bg));
     color: rgb(var(--text-primary));
-    font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Roboto, sans-serif;
+    text-rendering: optimizeLegibility;
   }
 
   body {
     background-color: rgb(var(--app-bg));
+    background-image: var(--bg-motif-image);
+    background-size: var(--bg-motif-size);
+    background-position: var(--bg-motif-position);
+    background-repeat: repeat;
     color: rgb(var(--text-primary));
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.015em;
   }
 
   :focus-visible {
@@ -69,5 +140,15 @@
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
     }
+  }
+}
+
+@layer utilities {
+  .bg-scrim {
+    background-color: rgb(var(--backdrop-scrim) / var(--backdrop-alpha));
+  }
+
+  .shadow-panel {
+    box-shadow: var(--shadow-panel);
   }
 }

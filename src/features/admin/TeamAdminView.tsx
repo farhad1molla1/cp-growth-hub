@@ -219,7 +219,7 @@ export function TeamAdminView() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-panel border border-line-subtle bg-surface-1 p-5 sm:p-6">
+      <section className="rounded-panel border border-line-subtle bg-surface-1 p-5 shadow-panel sm:p-6">
         <div className="flex items-start gap-2.5">
           <MailPlus
             className="mt-0.5 h-4 w-4 shrink-0 text-accent"
@@ -337,7 +337,7 @@ export function TeamAdminView() {
               Invitations
             </h2>
             {invitations.length > 0 ? (
-              <span className="rounded-control border border-line-subtle bg-surface-1 px-1.5 py-0.5 font-mono text-[11px] leading-4 text-content-muted">
+              <span className="rounded-control border border-line-subtle bg-surface-1 px-1.5 py-0.5 font-mono text-[11px] tabular-nums leading-4 text-content-muted">
                 {invitations.length}
               </span>
             ) : null}
@@ -395,7 +395,7 @@ export function TeamAdminView() {
                     </div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-content-secondary">
                       <span className="capitalize">Role: {inv.role}</span>
-                      <span className="font-mono text-[11px] text-content-muted">
+                      <span className="font-mono text-xs tabular-nums text-content-muted">
                         Expires {formatDate(inv.expiresAtMs)}
                       </span>
                     </div>
@@ -408,7 +408,7 @@ export function TeamAdminView() {
             </ul>
 
             {/* Desktop table */}
-            <div className="hidden overflow-x-auto rounded-panel border border-line-subtle bg-surface-1 md:block">
+            <div className="hidden overflow-x-auto rounded-panel border border-line-subtle bg-surface-1 shadow-panel md:block">
               <table className="min-w-full divide-y divide-line-subtle text-left text-sm">
                 <thead className="bg-surface-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-content-muted">
                   <tr>
@@ -449,7 +449,7 @@ export function TeamAdminView() {
                             {STATUS_LABELS[displayStatus]}
                           </StatusBadge>
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-content-muted">
+                        <td className="whitespace-nowrap px-4 py-3 font-mono text-xs tabular-nums text-content-muted">
                           {formatDate(inv.expiresAtMs)}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-right">

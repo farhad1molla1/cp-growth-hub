@@ -164,7 +164,7 @@ export function PulseView({ onNavigate }: PulseViewProps) {
       ) : overview ? (
         <div className="grid gap-5 lg:grid-cols-2">
           {/* Team Practice (shared) */}
-          <section className="rounded-panel border border-line-subtle bg-surface-1 p-5">
+          <section className="rounded-panel border border-line-subtle bg-surface-1 p-5 shadow-panel">
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
                 <Users className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
@@ -175,9 +175,9 @@ export function PulseView({ onNavigate }: PulseViewProps) {
               <StatusBadge tone="accent">Shared</StatusBadge>
             </div>
 
-            <dl className="mt-4 grid grid-cols-3 divide-x divide-line-subtle overflow-hidden rounded-control border border-line-subtle bg-surface-2 text-center">
+            <dl className="mt-4 grid grid-cols-3 divide-x divide-line-subtle overflow-hidden rounded-control border border-line-subtle/70 bg-surface-2 text-center">
               <div className="px-2 py-3">
-                <dt className="text-[11px] font-medium text-content-muted">
+                <dt className="text-xs font-medium text-content-muted">
                   Scheduled
                 </dt>
                 <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-content-primary">
@@ -185,7 +185,7 @@ export function PulseView({ onNavigate }: PulseViewProps) {
                 </dd>
               </div>
               <div className="px-2 py-3">
-                <dt className="text-[11px] font-medium text-content-muted">
+                <dt className="text-xs font-medium text-content-muted">
                   Active
                 </dt>
                 <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-accent">
@@ -193,7 +193,7 @@ export function PulseView({ onNavigate }: PulseViewProps) {
                 </dd>
               </div>
               <div className="px-2 py-3">
-                <dt className="text-[11px] font-medium text-content-muted">
+                <dt className="text-xs font-medium text-content-muted">
                   Completed
                 </dt>
                 <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-content-primary">
@@ -234,7 +234,7 @@ export function PulseView({ onNavigate }: PulseViewProps) {
           </section>
 
           {/* Individual Practice (owner-only private) */}
-          <section className="rounded-panel border border-line-subtle bg-surface-1 p-5">
+          <section className="rounded-panel border border-line-subtle bg-surface-1 p-5 shadow-panel">
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
                 <Lock
@@ -248,9 +248,9 @@ export function PulseView({ onNavigate }: PulseViewProps) {
               <StatusBadge tone="neutral">Private to you</StatusBadge>
             </div>
 
-            <dl className="mt-4 grid grid-cols-3 divide-x divide-line-subtle overflow-hidden rounded-control border border-line-subtle bg-surface-2 text-center">
+            <dl className="mt-4 grid grid-cols-3 divide-x divide-line-subtle overflow-hidden rounded-control border border-line-subtle/70 bg-surface-2 text-center">
               <div className="px-2 py-3">
-                <dt className="text-[11px] font-medium text-content-muted">
+                <dt className="text-xs font-medium text-content-muted">
                   Planned
                 </dt>
                 <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-content-primary">
@@ -258,7 +258,7 @@ export function PulseView({ onNavigate }: PulseViewProps) {
                 </dd>
               </div>
               <div className="px-2 py-3">
-                <dt className="text-[11px] font-medium text-content-muted">
+                <dt className="text-xs font-medium text-content-muted">
                   Active
                 </dt>
                 <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-accent">
@@ -266,7 +266,7 @@ export function PulseView({ onNavigate }: PulseViewProps) {
                 </dd>
               </div>
               <div className="px-2 py-3">
-                <dt className="text-[11px] font-medium text-content-muted">
+                <dt className="text-xs font-medium text-content-muted">
                   Completed
                 </dt>
                 <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-content-primary">

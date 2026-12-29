@@ -50,6 +50,7 @@ export default {
           '-apple-system',
           'BlinkMacSystemFont',
           '"Segoe UI"',
+          '"Noto Sans"',
           'Roboto',
           'sans-serif',
         ],
@@ -62,6 +63,9 @@ export default {
           'Consolas',
           'monospace',
         ],
+      },
+      letterSpacing: {
+        heading: '-0.015em',
       },
       borderRadius: {
         control: '6px',

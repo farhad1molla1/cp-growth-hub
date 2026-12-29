@@ -326,7 +326,7 @@ export function IndividualPracticeView() {
       </div>
 
       {/* Create session */}
-      <section className="rounded-panel border border-line-subtle bg-surface-1 p-5">
+      <section className="rounded-panel border border-line-subtle bg-surface-1 p-5 shadow-panel">
         <h2 className="text-sm font-semibold text-content-primary">
           New individual session
         </h2>
@@ -443,7 +443,7 @@ export function IndividualPracticeView() {
                           {session.status}
                         </StatusBadge>
                       </div>
-                      <p className="mt-1.5 font-mono text-[11px] text-content-muted">
+                      <p className="mt-1.5 font-mono text-xs tabular-nums text-content-muted">
                         Updated {formatDate(session.updatedAtMs)}
                       </p>
                     </button>
@@ -463,7 +463,7 @@ export function IndividualPracticeView() {
             />
           ) : (
             <>
-              <div className="rounded-panel border border-line-subtle bg-surface-1 p-5">
+              <div className="rounded-panel border border-line-subtle bg-surface-1 p-5 shadow-panel">
                 <h2 className="text-sm font-semibold text-content-primary">
                   Session details
                 </h2>
@@ -566,7 +566,7 @@ export function IndividualPracticeView() {
                 </form>
               </div>
 
-              <div className="rounded-panel border border-line-subtle bg-surface-1 p-5">
+              <div className="rounded-panel border border-line-subtle bg-surface-1 p-5 shadow-panel">
                 <h2 className="text-sm font-semibold text-content-primary">
                   Problems
                 </h2>

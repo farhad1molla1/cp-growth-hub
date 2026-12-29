@@ -41,7 +41,7 @@ export function VerificationRequiredView({ email }: { email: string | null }) {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-app px-4 py-12 text-content-primary">
+    <div className="flex min-h-screen items-center justify-center bg-transparent px-4 py-12 text-content-primary">
       <div className="w-full max-w-lg space-y-5">
         <BrandMark subtitle="Private team workspace" />
 
