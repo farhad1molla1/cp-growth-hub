@@ -1,55 +1,115 @@
-import { useState } from 'react';
+import { Lock, Users } from 'lucide-react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { IndividualPracticeView } from '../practice/IndividualPracticeView';
 import { TeamPracticeView } from '../practice/TeamPracticeView';
 
 type ArenaTab = 'individual' | 'team';
 
+const TAB_ORDER: readonly ArenaTab[] = ['individual', 'team'] as const;
+
 export function ArenaView() {
   const [activeTab, setActiveTab] = useState<ArenaTab>('individual');
+  const individualTabRef = useRef<HTMLButtonElement | null>(null);
+  const teamTabRef = useRef<HTMLButtonElement | null>(null);
+
+  const selectAndFocusTab = (tab: ArenaTab) => {
+    setActiveTab(tab);
+    const ref = tab === 'individual' ? individualTabRef : teamTabRef;
+    ref.current?.focus();
+  };
+
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const currentIndex = TAB_ORDER.indexOf(activeTab);
+
+    switch (event.key) {
+      case 'ArrowRight': {
+        event.preventDefault();
+        const nextIndex = (currentIndex + 1) % TAB_ORDER.length;
+        selectAndFocusTab(TAB_ORDER[nextIndex]!);
+        break;
+      }
+      case 'ArrowLeft': {
+        event.preventDefault();
+        const prevIndex =
+          (currentIndex - 1 + TAB_ORDER.length) % TAB_ORDER.length;
+        selectAndFocusTab(TAB_ORDER[prevIndex]!);
+        break;
+      }
+      case 'Home': {
+        event.preventDefault();
+        selectAndFocusTab(TAB_ORDER[0]!);
+        break;
+      }
+      case 'End': {
+        event.preventDefault();
+        selectAndFocusTab(TAB_ORDER[TAB_ORDER.length - 1]!);
+        break;
+      }
+    }
+  };
 
   return (
     <div className="space-y-5">
       <div
         role="tablist"
         aria-label="Practice session modes"
-        className="inline-flex rounded-md border border-slate-200 bg-white p-1"
+        onKeyDown={handleTabKeyDown}
+        className="flex w-full gap-1 rounded-control border border-line-subtle bg-surface-1 p-1 sm:inline-flex sm:w-auto"
       >
         <button
+          ref={individualTabRef}
           type="button"
           role="tab"
           id="tab-individual"
+          tabIndex={activeTab === 'individual' ? 0 : -1}
           aria-selected={activeTab === 'individual'}
           aria-controls="panel-practice"
           onClick={() => setActiveTab('individual')}
-          className={`rounded px-3.5 py-1.5 text-sm font-medium transition-colors ${
+          className={`inline-flex min-h-[38px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-control px-2.5 py-1.5 text-center text-xs font-medium leading-tight transition-colors sm:min-h-[34px] sm:flex-none sm:px-3.5 sm:text-sm ${
             activeTab === 'individual'
-              ? 'bg-teal-700 text-white'
-              : 'text-slate-700 hover:bg-slate-100'
+              ? 'bg-accent-subtle text-content-primary ring-1 ring-inset ring-accent/30'
+              : 'text-content-secondary hover:bg-surface-2 hover:text-content-primary'
           }`}
         >
-          Individual Practice
+          <Lock
+            className={`hidden h-3.5 w-3.5 shrink-0 sm:inline-block ${
+              activeTab === 'individual' ? 'text-accent' : 'text-content-muted'
+            }`}
+            aria-hidden="true"
+          />
+          <span>Individual Practice</span>
         </button>
         <button
+          ref={teamTabRef}
           type="button"
           role="tab"
           id="tab-team"
+          tabIndex={activeTab === 'team' ? 0 : -1}
           aria-selected={activeTab === 'team'}
           aria-controls="panel-practice"
           onClick={() => setActiveTab('team')}
-          className={`rounded px-3.5 py-1.5 text-sm font-medium transition-colors ${
+          className={`inline-flex min-h-[38px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-control px-2.5 py-1.5 text-center text-xs font-medium leading-tight transition-colors sm:min-h-[34px] sm:flex-none sm:px-3.5 sm:text-sm ${
             activeTab === 'team'
-              ? 'bg-teal-700 text-white'
-              : 'text-slate-700 hover:bg-slate-100'
+              ? 'bg-accent-subtle text-content-primary ring-1 ring-inset ring-accent/30'
+              : 'text-content-secondary hover:bg-surface-2 hover:text-content-primary'
           }`}
         >
-          Team Practice
+          <Users
+            className={`hidden h-3.5 w-3.5 shrink-0 sm:inline-block ${
+              activeTab === 'team' ? 'text-accent' : 'text-content-muted'
+            }`}
+            aria-hidden="true"
+          />
+          <span>Team Practice</span>
         </button>
       </div>
 
       <div
         id="panel-practice"
         role="tabpanel"
-        aria-labelledby={activeTab === 'individual' ? 'tab-individual' : 'tab-team'}
+        aria-labelledby={
+          activeTab === 'individual' ? 'tab-individual' : 'tab-team'
+        }
       >
         {activeTab === 'individual' ? (
           <IndividualPracticeView />

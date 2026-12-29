@@ -2,7 +2,10 @@ import { ExternalLink, Plus, RefreshCw, Trash2, Users } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
+import { Select } from '../../components/ui/Select';
 import { StatePanel } from '../../components/ui/StatePanel';
+import { StatusBadge, type StatusBadgeTone } from '../../components/ui/StatusBadge';
+import { Textarea } from '../../components/ui/Textarea';
 import { getFirebaseClient } from '../../lib/firebase/client';
 import { useAuth } from '../auth/AuthContext';
 import {
@@ -32,11 +35,11 @@ import {
   type TeamSessionStatus,
 } from './teamValidation';
 
-const SESSION_BADGE: Record<TeamSessionStatus, string> = {
-  scheduled: 'bg-slate-100 text-slate-700 border-slate-200',
-  active: 'bg-teal-50 text-teal-800 border-teal-200',
-  completed: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-  cancelled: 'bg-red-50 text-red-800 border-red-200',
+const SESSION_TONE: Record<TeamSessionStatus, StatusBadgeTone> = {
+  scheduled: 'neutral',
+  active: 'accent',
+  completed: 'success',
+  cancelled: 'danger',
 };
 
 function formatError(error: unknown, fallback: string): string {
@@ -355,21 +358,24 @@ export function TeamPracticeView() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2 text-xs text-slate-600">
-        <Users className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+      <div className="flex items-start gap-2.5 rounded-control border border-line-subtle bg-surface-1 px-3.5 py-2.5 text-xs leading-5 text-content-secondary">
+        <Users
+          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent"
+          aria-hidden="true"
+        />
         <span>
           Shared with active team members only. Creators and Admins manage the problem list; each participant updates only their own status. No private notes are stored here.
         </span>
       </div>
 
       {/* Create session */}
-      <section className="rounded-lg border border-slate-200 bg-white p-5">
-        <h2 className="text-sm font-semibold text-slate-900">
+      <section className="rounded-panel border border-line-subtle bg-surface-1 p-5">
+        <h2 className="text-sm font-semibold text-content-primary">
           New team session
         </h2>
         <form
           onSubmit={(e) => void handleCreate(e)}
-          className="mt-3 grid gap-3 sm:grid-cols-3"
+          className="mt-3.5 grid gap-3 sm:grid-cols-3"
           noValidate
         >
           <div className="sm:col-span-2">
@@ -384,36 +390,32 @@ export function TeamPracticeView() {
               placeholder="e.g. Weekly Team Practice — Trees"
             />
           </div>
-          <div className="space-y-1.5">
-            <label
-              htmlFor="new-team-status"
-              className="block text-sm font-medium text-slate-800"
-            >
-              Initial status
-            </label>
-            <select
-              id="new-team-status"
-              value={newStatus}
-              onChange={(e) =>
-                setNewStatus(e.target.value as 'scheduled' | 'active')
-              }
-              disabled={creating}
-              className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm capitalize text-slate-900"
-            >
-              {TEAM_SESSION_CREATE_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
+          <Select
+            id="new-team-status"
+            label="Initial status"
+            value={newStatus}
+            onChange={(e) =>
+              setNewStatus(e.target.value as 'scheduled' | 'active')
+            }
+            disabled={creating}
+            className="capitalize"
+          >
+            {TEAM_SESSION_CREATE_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </Select>
+          <div className="flex flex-wrap items-center gap-3 pt-0.5 sm:col-span-3">
             <Button type="submit" variant="primary" size="sm" disabled={creating}>
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               {creating ? 'Creating...' : 'Create team session'}
             </Button>
             {createError ? (
-              <p role="alert" className="text-sm text-red-700">
+              <p
+                role="alert"
+                className="rounded-control border border-danger/30 bg-danger-subtle px-2.5 py-1 text-xs text-danger"
+              >
                 {createError}
               </p>
             ) : null}
@@ -424,8 +426,8 @@ export function TeamPracticeView() {
       {/* Session list + detail */}
       <div className="grid gap-6 lg:grid-cols-5">
         <section className="space-y-3 lg:col-span-2">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-900">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-content-primary">
               Team sessions
             </h2>
             <Button
@@ -470,23 +472,24 @@ export function TeamPracticeView() {
                       type="button"
                       onClick={() => setSelectedId(session.id)}
                       aria-pressed={isSelected}
-                      className={`w-full rounded-lg border p-3.5 text-left transition-colors ${
+                      className={`w-full rounded-card border p-3.5 text-left transition-colors ${
                         isSelected
-                          ? 'border-teal-600 bg-teal-50'
-                          : 'border-slate-200 bg-white hover:bg-slate-50'
+                          ? 'border-accent/40 bg-accent-subtle/50'
+                          : 'border-line-subtle bg-surface-1 hover:bg-surface-2'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <span className="text-sm font-medium text-slate-900">
+                        <span className="text-sm font-medium text-content-primary">
                           {session.title}
                         </span>
-                        <span
-                          className={`shrink-0 rounded border px-2 py-0.5 text-xs font-medium capitalize ${SESSION_BADGE[session.status]}`}
+                        <StatusBadge
+                          tone={SESSION_TONE[session.status]}
+                          className="shrink-0 capitalize"
                         >
                           {session.status}
-                        </span>
+                        </StatusBadge>
                       </div>
-                      <p className="mt-1 text-xs text-slate-500">
+                      <p className="mt-1.5 font-mono text-[11px] text-content-muted">
                         {session.createdBy === uid ? 'Created by you · ' : ''}
                         Updated {formatDate(session.updatedAtMs)}
                       </p>
@@ -508,16 +511,17 @@ export function TeamPracticeView() {
           ) : (
             <>
               {/* Metadata card */}
-              <div className="rounded-lg border border-slate-200 bg-white p-5">
+              <div className="rounded-panel border border-line-subtle bg-surface-1 p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold text-slate-900">
+                  <h2 className="text-sm font-semibold text-content-primary">
                     Session details
                   </h2>
-                  <span
-                    className={`rounded border px-2 py-0.5 text-xs font-medium capitalize ${SESSION_BADGE[selectedSession.status]}`}
+                  <StatusBadge
+                    tone={SESSION_TONE[selectedSession.status]}
+                    className="capitalize"
                   >
                     {selectedSession.status}
-                  </span>
+                  </StatusBadge>
                 </div>
 
                 {canManageSelected ? (
@@ -535,60 +539,51 @@ export function TeamPracticeView() {
                       onChange={(e) => setEditTitle(e.target.value)}
                       disabled={saving}
                     />
-                    <div className="space-y-1.5">
-                      <label
-                        htmlFor="edit-team-status"
-                        className="block text-sm font-medium text-slate-800"
-                      >
-                        Status
-                      </label>
-                      <select
-                        id="edit-team-status"
-                        value={editStatus}
-                        onChange={(e) =>
-                          setEditStatus(e.target.value as TeamSessionStatus)
-                        }
-                        disabled={saving}
-                        className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm capitalize text-slate-900"
-                      >
-                        {TEAM_SESSION_STATUSES.map((s) => (
-                          <option key={s} value={s}>
-                            {s}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="space-y-1.5">
-                      <label
-                        htmlFor="edit-team-outcome"
-                        className="block text-sm font-medium text-slate-800"
-                      >
-                        Team outcome ({editOutcome.length}/500)
-                      </label>
-                      <textarea
-                        id="edit-team-outcome"
-                        rows={3}
-                        maxLength={500}
-                        value={editOutcome}
-                        onChange={(e) => setEditOutcome(e.target.value)}
-                        disabled={saving}
-                        placeholder="Short shared summary of the team session"
-                        className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400"
-                      />
-                    </div>
+                    <Select
+                      id="edit-team-status"
+                      label="Status"
+                      value={editStatus}
+                      onChange={(e) =>
+                        setEditStatus(e.target.value as TeamSessionStatus)
+                      }
+                      disabled={saving}
+                      className="capitalize"
+                    >
+                      {TEAM_SESSION_STATUSES.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </Select>
+                    <Textarea
+                      id="edit-team-outcome"
+                      label={`Team outcome (${editOutcome.length}/500)`}
+                      rows={3}
+                      maxLength={500}
+                      value={editOutcome}
+                      onChange={(e) => setEditOutcome(e.target.value)}
+                      disabled={saving}
+                      placeholder="Short shared summary of the team session"
+                    />
 
                     {detailMessage ? (
-                      <p role="status" className="text-sm text-teal-800">
+                      <p
+                        role="status"
+                        className="rounded-control border border-success/30 bg-success-subtle px-3 py-2 text-sm text-success"
+                      >
                         {detailMessage}
                       </p>
                     ) : null}
                     {detailError ? (
-                      <p role="alert" className="text-sm text-red-700">
+                      <p
+                        role="alert"
+                        className="rounded-control border border-danger/30 bg-danger-subtle px-3 py-2 text-sm text-danger"
+                      >
                         {detailError}
                       </p>
                     ) : null}
 
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line-subtle pt-4">
                       <Button type="submit" variant="primary" size="sm" disabled={saving}>
                         {saving ? 'Saving...' : 'Save changes'}
                       </Button>
@@ -628,15 +623,18 @@ export function TeamPracticeView() {
                     </div>
                   </form>
                 ) : (
-                  <div className="mt-3 space-y-2 text-sm text-slate-700">
-                    <p className="font-medium text-slate-900">
+                  <div className="mt-3 space-y-2 text-sm text-content-secondary">
+                    <p className="font-medium text-content-primary">
                       {selectedSession.title}
                     </p>
-                    <p className="text-slate-600">
+                    <p className="text-content-secondary">
                       {selectedSession.outcome || 'No team outcome recorded yet.'}
                     </p>
                     {detailError ? (
-                      <p role="alert" className="text-sm text-red-700">
+                      <p
+                        role="alert"
+                        className="rounded-control border border-danger/30 bg-danger-subtle px-3 py-2 text-sm text-danger"
+                      >
                         {detailError}
                       </p>
                     ) : null}
@@ -645,15 +643,15 @@ export function TeamPracticeView() {
               </div>
 
               {/* Shared problems */}
-              <div className="rounded-lg border border-slate-200 bg-white p-5">
-                <h2 className="text-sm font-semibold text-slate-900">
+              <div className="rounded-panel border border-line-subtle bg-surface-1 p-5">
+                <h2 className="text-sm font-semibold text-content-primary">
                   Shared problem list
                 </h2>
 
                 {canManageSelected ? (
                   <form
                     onSubmit={(e) => void handleAddProblem(e)}
-                    className="mt-3 grid gap-3 sm:grid-cols-2"
+                    className="mt-3.5 grid gap-3 sm:grid-cols-2"
                     noValidate
                   >
                     <Input
@@ -675,7 +673,7 @@ export function TeamPracticeView() {
                       disabled={addingProblem}
                       placeholder="https://..."
                     />
-                    <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+                    <div className="flex flex-wrap items-center gap-3 pt-0.5 sm:col-span-2">
                       <Button
                         type="submit"
                         variant="secondary"
@@ -686,33 +684,38 @@ export function TeamPracticeView() {
                         {addingProblem ? 'Adding...' : 'Add problem'}
                       </Button>
                       {problemError ? (
-                        <p role="alert" className="text-sm text-red-700">
+                        <p
+                          role="alert"
+                          className="rounded-control border border-danger/30 bg-danger-subtle px-2.5 py-1 text-xs text-danger"
+                        >
                           {problemError}
                         </p>
                       ) : null}
                     </div>
                   </form>
                 ) : (
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1.5 text-xs text-content-muted">
                     Read-only. Only the session creator or Team Admin can edit the shared problem list.
                   </p>
                 )}
 
                 {loadingDetails ? (
-                  <p className="mt-4 text-sm text-slate-500">Loading problems...</p>
+                  <p className="mt-4 text-sm text-content-secondary">
+                    Loading problems...
+                  </p>
                 ) : problems.length === 0 ? (
-                  <p className="mt-4 text-sm text-slate-500">
+                  <p className="mt-4 border-t border-line-subtle pt-4 text-sm text-content-secondary">
                     No problems added to this shared list yet.
                   </p>
                 ) : (
-                  <ul className="mt-4 divide-y divide-slate-200 border-t border-slate-200">
+                  <ul className="mt-4 divide-y divide-line-subtle border-t border-line-subtle">
                     {problems.map((problem) => (
                       <li
                         key={problem.id}
                         className="flex flex-wrap items-center justify-between gap-3 py-3"
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium text-slate-900">
+                          <p className="text-sm font-medium text-content-primary">
                             {problem.title}
                           </p>
                           {problem.url ? (
@@ -720,7 +723,7 @@ export function TeamPracticeView() {
                               href={problem.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="mt-0.5 inline-flex items-center gap-1 text-xs text-teal-800 hover:underline"
+                              className="mt-0.5 inline-flex items-center gap-1 text-xs text-accent hover:text-accent-hover hover:underline"
                             >
                               <span>Open problem link</span>
                               <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -751,7 +754,7 @@ export function TeamPracticeView() {
                               type="button"
                               aria-label={`Remove ${problem.title}`}
                               onClick={() => setConfirmDeleteProblemId(problem.id)}
-                              className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-red-700"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-control text-content-muted transition-colors hover:bg-danger-subtle hover:text-danger"
                             >
                               <Trash2 className="h-4 w-4" aria-hidden="true" />
                             </button>
@@ -764,9 +767,9 @@ export function TeamPracticeView() {
               </div>
 
               {/* Participation */}
-              <div className="rounded-lg border border-slate-200 bg-white p-5">
+              <div className="rounded-panel border border-line-subtle bg-surface-1 p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="text-sm font-semibold text-slate-900">
+                  <h2 className="text-sm font-semibold text-content-primary">
                     Participation
                   </h2>
 
@@ -783,7 +786,7 @@ export function TeamPracticeView() {
                     <div className="flex items-center gap-2">
                       <label
                         htmlFor="my-participation-status"
-                        className="text-xs font-medium text-slate-600"
+                        className="text-xs font-medium text-content-secondary"
                       >
                         My status
                       </label>
@@ -796,7 +799,7 @@ export function TeamPracticeView() {
                             e.target.value as ParticipantStatus,
                           )
                         }
-                        className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs capitalize text-slate-900"
+                        className="h-8 rounded-control border border-line-subtle bg-surface-2 px-2.5 text-xs capitalize text-content-primary focus:border-accent"
                       >
                         {PARTICIPANT_STATUSES.map((s) => (
                           <option key={s} value={s}>
@@ -809,32 +812,35 @@ export function TeamPracticeView() {
                 </div>
 
                 {participantError ? (
-                  <p role="alert" className="mt-2 text-sm text-red-700">
+                  <p
+                    role="alert"
+                    className="mt-3 rounded-control border border-danger/30 bg-danger-subtle px-3 py-2 text-sm text-danger"
+                  >
                     {participantError}
                   </p>
                 ) : null}
 
                 {loadingDetails ? (
-                  <p className="mt-4 text-sm text-slate-500">
+                  <p className="mt-4 text-sm text-content-secondary">
                     Loading participants...
                   </p>
                 ) : participants.length === 0 ? (
-                  <p className="mt-4 text-sm text-slate-500">
+                  <p className="mt-4 border-t border-line-subtle pt-4 text-sm text-content-secondary">
                     No participants have joined yet.
                   </p>
                 ) : (
-                  <ul className="mt-4 divide-y divide-slate-200 border-t border-slate-200 text-sm">
+                  <ul className="mt-4 divide-y divide-line-subtle border-t border-line-subtle text-sm">
                     {participants.map((p) => (
                       <li
                         key={p.uid}
                         className="flex items-center justify-between gap-2 py-2.5"
                       >
-                        <span className="truncate font-mono text-xs text-slate-700">
+                        <span className="truncate font-mono text-xs text-content-secondary">
                           {p.uid === uid ? `${p.uid} (you)` : p.uid}
                         </span>
-                        <span className="shrink-0 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium capitalize text-slate-700">
+                        <StatusBadge tone="neutral" className="shrink-0 capitalize">
                           {p.status}
-                        </span>
+                        </StatusBadge>
                       </li>
                     ))}
                   </ul>

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { AppRoute } from '../../app/navigation';
 import { Button } from '../../components/ui/Button';
 import { StatePanel } from '../../components/ui/StatePanel';
+import { StatusBadge, type StatusBadgeTone } from '../../components/ui/StatusBadge';
 import { getFirebaseClient } from '../../lib/firebase/client';
 import { useAuth } from '../auth/AuthContext';
 import { loadPulseOverview, type PulseOverview } from './pulseService';
@@ -10,6 +11,20 @@ import { loadPulseOverview, type PulseOverview } from './pulseService';
 export interface PulseViewProps {
   onNavigate?: (route: AppRoute) => void;
 }
+
+const TEAM_STATUS_TONE: Record<string, StatusBadgeTone> = {
+  scheduled: 'neutral',
+  active: 'accent',
+  completed: 'success',
+  cancelled: 'danger',
+};
+
+const INDIVIDUAL_STATUS_TONE: Record<string, StatusBadgeTone> = {
+  planned: 'neutral',
+  active: 'accent',
+  completed: 'success',
+  archived: 'warning',
+};
 
 function formatError(error: unknown): string {
   const code =
@@ -78,15 +93,23 @@ export function PulseView({ onNavigate }: PulseViewProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-sm font-medium text-slate-900">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h2 className="truncate text-base font-semibold tracking-tight text-content-primary">
             {overview?.teamName ?? 'Team overview'}
-          </p>
-          <p className="text-xs text-slate-500">
-            {overview
-              ? `${overview.activeMemberCount} active team ${overview.activeMemberCount === 1 ? 'member' : 'members'}`
-              : 'Team metadata and your private summary only.'}
+          </h2>
+          <p className="mt-0.5 text-xs text-content-secondary">
+            {overview ? (
+              <>
+                <span className="font-mono tabular-nums text-content-primary">
+                  {overview.activeMemberCount}
+                </span>{' '}
+                active team{' '}
+                {overview.activeMemberCount === 1 ? 'member' : 'members'}
+              </>
+            ) : (
+              'Team metadata and your private summary only.'
+            )}
           </p>
         </div>
 
@@ -139,61 +162,70 @@ export function PulseView({ onNavigate }: PulseViewProps) {
           description={error}
         />
       ) : overview ? (
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid gap-5 lg:grid-cols-2">
           {/* Team Practice (shared) */}
-          <section className="rounded-lg border border-slate-200 bg-white p-5">
+          <section className="rounded-panel border border-line-subtle bg-surface-1 p-5">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Users className="h-4 w-4 text-slate-500" aria-hidden="true" />
-                <h2 className="text-sm font-semibold text-slate-900">
+              <div className="flex min-w-0 items-center gap-2">
+                <Users className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                <h3 className="truncate text-sm font-semibold text-content-primary">
                   Team Practice
-                </h2>
+                </h3>
               </div>
-              <span className="text-xs text-slate-500">Shared</span>
+              <StatusBadge tone="accent">Shared</StatusBadge>
             </div>
 
-            <dl className="mt-4 grid grid-cols-3 gap-3 text-center">
-              <div className="rounded border border-slate-200 bg-slate-50 py-2.5">
-                <dt className="text-xs text-slate-500">Scheduled</dt>
-                <dd className="mt-0.5 text-lg font-semibold text-slate-900">
+            <dl className="mt-4 grid grid-cols-3 divide-x divide-line-subtle overflow-hidden rounded-control border border-line-subtle bg-surface-2 text-center">
+              <div className="px-2 py-3">
+                <dt className="text-[11px] font-medium text-content-muted">
+                  Scheduled
+                </dt>
+                <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-content-primary">
                   {overview.team.scheduled}
                 </dd>
               </div>
-              <div className="rounded border border-slate-200 bg-slate-50 py-2.5">
-                <dt className="text-xs text-slate-500">Active</dt>
-                <dd className="mt-0.5 text-lg font-semibold text-teal-800">
+              <div className="px-2 py-3">
+                <dt className="text-[11px] font-medium text-content-muted">
+                  Active
+                </dt>
+                <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-accent">
                   {overview.team.active}
                 </dd>
               </div>
-              <div className="rounded border border-slate-200 bg-slate-50 py-2.5">
-                <dt className="text-xs text-slate-500">Completed</dt>
-                <dd className="mt-0.5 text-lg font-semibold text-slate-900">
+              <div className="px-2 py-3">
+                <dt className="text-[11px] font-medium text-content-muted">
+                  Completed
+                </dt>
+                <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-content-primary">
                   {overview.team.completed}
                 </dd>
               </div>
             </dl>
 
-            <div className="mt-4 border-t border-slate-200 pt-3">
-              <h3 className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            <div className="mt-4 border-t border-line-subtle pt-3">
+              <h4 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-content-muted">
                 Recent team sessions
-              </h3>
+              </h4>
               {overview.team.recent.length === 0 ? (
-                <p className="mt-2 text-sm text-slate-500">
+                <p className="mt-2.5 text-sm text-content-secondary">
                   No team sessions yet. Create one in Arena.
                 </p>
               ) : (
-                <ul className="mt-2 divide-y divide-slate-100 text-sm">
+                <ul className="mt-1.5 divide-y divide-line-subtle text-sm">
                   {overview.team.recent.map((s) => (
                     <li
                       key={s.id}
-                      className="flex items-center justify-between gap-2 py-2"
+                      className="flex items-center justify-between gap-3 py-2.5"
                     >
-                      <span className="truncate font-medium text-slate-900">
+                      <span className="truncate font-medium text-content-primary">
                         {s.title}
                       </span>
-                      <span className="shrink-0 text-xs capitalize text-slate-600">
+                      <StatusBadge
+                        tone={TEAM_STATUS_TONE[s.status] ?? 'neutral'}
+                        className="shrink-0 capitalize"
+                      >
                         {s.status}
-                      </span>
+                      </StatusBadge>
                     </li>
                   ))}
                 </ul>
@@ -202,59 +234,71 @@ export function PulseView({ onNavigate }: PulseViewProps) {
           </section>
 
           {/* Individual Practice (owner-only private) */}
-          <section className="rounded-lg border border-slate-200 bg-white p-5">
+          <section className="rounded-panel border border-line-subtle bg-surface-1 p-5">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Lock className="h-4 w-4 text-slate-500" aria-hidden="true" />
-                <h2 className="text-sm font-semibold text-slate-900">
+              <div className="flex min-w-0 items-center gap-2">
+                <Lock
+                  className="h-4 w-4 shrink-0 text-content-muted"
+                  aria-hidden="true"
+                />
+                <h3 className="truncate text-sm font-semibold text-content-primary">
                   Your Individual Practice
-                </h2>
+                </h3>
               </div>
-              <span className="text-xs text-slate-500">Private to you</span>
+              <StatusBadge tone="neutral">Private to you</StatusBadge>
             </div>
 
-            <dl className="mt-4 grid grid-cols-3 gap-3 text-center">
-              <div className="rounded border border-slate-200 bg-slate-50 py-2.5">
-                <dt className="text-xs text-slate-500">Planned</dt>
-                <dd className="mt-0.5 text-lg font-semibold text-slate-900">
+            <dl className="mt-4 grid grid-cols-3 divide-x divide-line-subtle overflow-hidden rounded-control border border-line-subtle bg-surface-2 text-center">
+              <div className="px-2 py-3">
+                <dt className="text-[11px] font-medium text-content-muted">
+                  Planned
+                </dt>
+                <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-content-primary">
                   {overview.individual.planned}
                 </dd>
               </div>
-              <div className="rounded border border-slate-200 bg-slate-50 py-2.5">
-                <dt className="text-xs text-slate-500">Active</dt>
-                <dd className="mt-0.5 text-lg font-semibold text-teal-800">
+              <div className="px-2 py-3">
+                <dt className="text-[11px] font-medium text-content-muted">
+                  Active
+                </dt>
+                <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-accent">
                   {overview.individual.active}
                 </dd>
               </div>
-              <div className="rounded border border-slate-200 bg-slate-50 py-2.5">
-                <dt className="text-xs text-slate-500">Completed</dt>
-                <dd className="mt-0.5 text-lg font-semibold text-slate-900">
+              <div className="px-2 py-3">
+                <dt className="text-[11px] font-medium text-content-muted">
+                  Completed
+                </dt>
+                <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-content-primary">
                   {overview.individual.completed}
                 </dd>
               </div>
             </dl>
 
-            <div className="mt-4 border-t border-slate-200 pt-3">
-              <h3 className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            <div className="mt-4 border-t border-line-subtle pt-3">
+              <h4 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-content-muted">
                 Your recent sessions
-              </h3>
+              </h4>
               {overview.individual.recent.length === 0 ? (
-                <p className="mt-2 text-sm text-slate-500">
+                <p className="mt-2.5 text-sm text-content-secondary">
                   No individual sessions yet. Start one in Arena.
                 </p>
               ) : (
-                <ul className="mt-2 divide-y divide-slate-100 text-sm">
+                <ul className="mt-1.5 divide-y divide-line-subtle text-sm">
                   {overview.individual.recent.map((s) => (
                     <li
                       key={s.id}
-                      className="flex items-center justify-between gap-2 py-2"
+                      className="flex items-center justify-between gap-3 py-2.5"
                     >
-                      <span className="truncate font-medium text-slate-900">
+                      <span className="truncate font-medium text-content-primary">
                         {s.title}
                       </span>
-                      <span className="shrink-0 text-xs capitalize text-slate-600">
+                      <StatusBadge
+                        tone={INDIVIDUAL_STATUS_TONE[s.status] ?? 'neutral'}
+                        className="shrink-0 capitalize"
+                      >
                         {s.status}
-                      </span>
+                      </StatusBadge>
                     </li>
                   ))}
                 </ul>
