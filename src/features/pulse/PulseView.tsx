@@ -1,4 +1,12 @@
-import { Lock, RefreshCw, ShieldCheck, Swords, Users } from 'lucide-react';
+import {
+  ChevronRight,
+  Flag,
+  Lock,
+  RefreshCw,
+  ShieldCheck,
+  Swords,
+  Users,
+} from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { AppRoute } from '../../app/navigation';
 import { Button } from '../../components/ui/Button';
@@ -6,11 +14,22 @@ import { StatePanel } from '../../components/ui/StatePanel';
 import { StatusBadge, type StatusBadgeTone } from '../../components/ui/StatusBadge';
 import { getFirebaseClient } from '../../lib/firebase/client';
 import { useAuth } from '../auth/AuthContext';
+import type { ChallengePlatform } from '../challenges/challengeValidation';
 import { loadPulseOverview, type PulseOverview } from './pulseService';
 
 export interface PulseViewProps {
   onNavigate?: (route: AppRoute) => void;
+  onOpenChallenge?: (challengeId: string) => void;
 }
+
+const PLATFORM_LABELS: Record<ChallengePlatform, string> = {
+  codeforces: 'Codeforces',
+  leetcode: 'LeetCode',
+  cses: 'CSES',
+  atcoder: 'AtCoder',
+  codechef: 'CodeChef',
+  other: 'Other',
+};
 
 const TEAM_STATUS_TONE: Record<string, StatusBadgeTone> = {
   scheduled: 'neutral',
@@ -43,7 +62,7 @@ function formatError(error: unknown): string {
   return 'Unable to load Pulse overview.';
 }
 
-export function PulseView({ onNavigate }: PulseViewProps) {
+export function PulseView({ onNavigate, onOpenChallenge }: PulseViewProps) {
   const { access } = useAuth();
   const uid = access.state === 'active-member' ? access.uid : null;
   const teamId = access.state === 'active-member' ? access.teamId : null;
@@ -162,6 +181,7 @@ export function PulseView({ onNavigate }: PulseViewProps) {
           description={error}
         />
       ) : overview ? (
+        <div className="space-y-5">
         <div className="grid gap-5 lg:grid-cols-2">
           {/* Team Practice (shared) */}
           <section className="rounded-panel border border-line-subtle bg-surface-1 p-5 shadow-panel">
@@ -305,6 +325,70 @@ export function PulseView({ onNavigate }: PulseViewProps) {
               )}
             </div>
           </section>
+        </div>
+
+        {/* Active Team Challenges (compact, max 2, aggregate counts only) */}
+        <section className="rounded-panel border border-line-subtle bg-surface-1 p-5 shadow-panel">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <Flag className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+              <h3 className="truncate text-sm font-semibold text-content-primary">
+                Active Team Challenges
+              </h3>
+            </div>
+            <StatusBadge tone="accent">Up to 2</StatusBadge>
+          </div>
+
+          {overview.activeChallenges.error ? (
+            <p
+              role="alert"
+              className="mt-3 rounded-control border border-danger/30 bg-danger-subtle px-3 py-2 text-xs text-danger"
+            >
+              {overview.activeChallenges.error}
+            </p>
+          ) : overview.activeChallenges.items.length === 0 ? (
+            <p className="mt-3 text-sm text-content-secondary">
+              No active challenges right now. Create one in Arena → Challenges.
+            </p>
+          ) : (
+            <ul className="mt-3 divide-y divide-line-subtle">
+              {overview.activeChallenges.items.map(({ challenge, counts }) => (
+                <li key={challenge.id} className="py-2.5 first:pt-1 last:pb-0">
+                  <button
+                    type="button"
+                    onClick={() => onOpenChallenge?.(challenge.id)}
+                    className="group flex w-full items-center justify-between gap-3 rounded-control px-2 py-1.5 text-left transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="truncate text-sm font-medium text-content-primary group-hover:text-accent">
+                        {challenge.title}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-content-secondary">
+                        <span className="rounded-control border border-line-subtle bg-surface-2 px-1.5 py-0.5 font-medium">
+                          {PLATFORM_LABELS[challenge.platform]}
+                        </span>
+                        {challenge.difficulty ? (
+                          <span className="rounded-control border border-line-subtle bg-surface-2 px-1.5 py-0.5 font-mono">
+                            {challenge.difficulty}
+                          </span>
+                        ) : null}
+                        {counts ? (
+                          <span className="font-mono text-[11px] tabular-nums text-content-muted">
+                            {counts.interestedCount} interested · {counts.tryingCount} trying · {counts.solvedCount} solved
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+                    <ChevronRight
+                      className="h-4 w-4 shrink-0 text-content-muted transition-transform group-hover:translate-x-0.5 group-hover:text-accent"
+                      aria-hidden="true"
+                    />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
         </div>
       ) : null}
     </div>

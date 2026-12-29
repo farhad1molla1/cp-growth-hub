@@ -46,7 +46,7 @@ export const V01_NAV_ITEMS: readonly NavItem[] = [
   {
     id: 'arena',
     label: 'Arena',
-    description: 'Individual Practice (private) and Team Practice (shared).',
+    description: 'Individual Practice, Team Practice, and Team Challenges.',
     icon: Swords,
     group: 'workspace',
   },

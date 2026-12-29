@@ -7,10 +7,30 @@ import {
   where,
   type Firestore,
 } from 'firebase/firestore';
+import {
+  getChallengeCounts,
+  listChallenges,
+} from '../challenges/challengeService';
+import type {
+  ChallengeCountsRecord,
+  ChallengeRecord,
+} from '../challenges/challengeValidation';
 import { listIndividualSessions } from '../practice/individualService';
 import type { IndividualSessionRecord } from '../practice/individualValidation';
 import { listTeamSessions } from '../practice/teamService';
 import type { TeamSessionRecord } from '../practice/teamValidation';
+
+export const PULSE_ACTIVE_CHALLENGE_LIMIT = 2;
+
+export interface PulseChallengeItem {
+  challenge: ChallengeRecord;
+  counts: ChallengeCountsRecord | null;
+}
+
+export interface PulseChallengesSummary {
+  items: PulseChallengeItem[];
+  error: string | null;
+}
 
 export interface IndividualSummary {
   total: number;
@@ -33,6 +53,77 @@ export interface PulseOverview {
   activeMemberCount: number;
   team: TeamSummary;
   individual: IndividualSummary;
+  activeChallenges: PulseChallengesSummary;
+}
+
+/**
+ * Pure helper that filters challenges to active, team-scoped entries and caps
+ * the list at PULSE_ACTIVE_CHALLENGE_LIMIT (2).
+ */
+export function summarizeActiveChallenges(
+  challenges: readonly ChallengeRecord[],
+  countsById: Readonly<Record<string, ChallengeCountsRecord | null | undefined>>,
+  expectedTeamId: string,
+): PulseChallengeItem[] {
+  return challenges
+    .filter((c) => c.teamId === expectedTeamId && c.status === 'active')
+    .slice(0, PULSE_ACTIVE_CHALLENGE_LIMIT)
+    .map((challenge) => ({
+      challenge,
+      counts: countsById[challenge.id] ?? null,
+    }));
+}
+
+function readErrorMessage(reason: unknown): string {
+  const code =
+    typeof reason === 'object' &&
+    reason !== null &&
+    'code' in reason &&
+    typeof (reason as { code: unknown }).code === 'string'
+      ? (reason as { code: string }).code
+      : '';
+  if (code === 'permission-denied') {
+    return 'Access denied by Firestore Security Rules.';
+  }
+  if (reason instanceof Error && reason.message) {
+    return reason.message;
+  }
+  return 'Unable to load active challenges.';
+}
+
+async function loadActiveChallengesForPulse(
+  db: Firestore,
+  teamId: string,
+): Promise<PulseChallengesSummary> {
+  try {
+    const active = await listChallenges(db, teamId, {
+      status: 'active',
+      maxResults: PULSE_ACTIVE_CHALLENGE_LIMIT,
+    });
+    const limited = active
+      .filter((c) => c.teamId === teamId && c.status === 'active')
+      .slice(0, PULSE_ACTIVE_CHALLENGE_LIMIT);
+
+    const countResults = await Promise.allSettled(
+      limited.map((c) => getChallengeCounts(db, teamId, c.id)),
+    );
+
+    const countsById: Record<string, ChallengeCountsRecord | null> = {};
+    for (let i = 0; i < limited.length; i += 1) {
+      const res = countResults[i]!;
+      countsById[limited[i]!.id] = res.status === 'fulfilled' ? res.value : null;
+    }
+
+    return {
+      items: summarizeActiveChallenges(limited, countsById, teamId),
+      error: null,
+    };
+  } catch (err) {
+    return {
+      items: [],
+      error: readErrorMessage(err),
+    };
+  }
 }
 
 export function summarizeIndividualSessions(
@@ -91,8 +182,8 @@ export async function loadPulseOverview(
   db: Firestore,
   input: { uid: string; teamId: string },
 ): Promise<PulseOverview> {
-  const [teamSnap, membersSnap, teamSessions, ownIndividualSessions] =
-    await Promise.all([
+  const [coreResults, activeChallengesResult] = await Promise.all([
+    Promise.all([
       getDoc(doc(db, 'teams', input.teamId)),
       getDocs(
         query(
@@ -102,7 +193,17 @@ export async function loadPulseOverview(
       ),
       listTeamSessions(db, input.teamId),
       listIndividualSessions(db, input.uid),
-    ]);
+    ]),
+    Promise.allSettled([loadActiveChallengesForPulse(db, input.teamId)]),
+  ]);
+
+  const [teamSnap, membersSnap, teamSessions, ownIndividualSessions] =
+    coreResults;
+  const challengeEntry = activeChallengesResult[0]!;
+  const activeChallenges: PulseChallengesSummary =
+    challengeEntry.status === 'fulfilled'
+      ? challengeEntry.value
+      : { items: [], error: readErrorMessage(challengeEntry.reason) };
 
   const teamName =
     teamSnap.exists() && typeof teamSnap.data()['name'] === 'string'
@@ -121,5 +222,6 @@ export async function loadPulseOverview(
     activeMemberCount,
     team: summarizeTeamSessions(teamSessions, input.teamId),
     individual: summarizeIndividualSessions(ownIndividualSessions, input.uid),
+    activeChallenges,
   };
 }

@@ -57,12 +57,55 @@ export const CHALLENGE_NOTE_MIN = 1;
 export const CHALLENGE_NOTE_MAX = 500;
 export const CHALLENGE_DIFFICULTY_MAX = 40;
 export const CHALLENGE_OUTCOME_MAX = 1000;
+export const CHALLENGE_DESCRIPTION_MAX = 6000;
+export const CHALLENGE_INPUT_SPEC_MAX = 1500;
+export const CHALLENGE_OUTPUT_SPEC_MAX = 1500;
+export const CHALLENGE_CONSTRAINTS_MAX = 1500;
+export const CHALLENGE_SAMPLE_INPUT_MAX = 2000;
+export const CHALLENGE_SAMPLE_OUTPUT_MAX = 2000;
 export const CHALLENGE_DOC_ID_MIN = 1;
 export const CHALLENGE_DOC_ID_MAX = 128;
 
+export type SolutionLanguage =
+  | 'cpp'
+  | 'python'
+  | 'java'
+  | 'javascript'
+  | 'typescript'
+  | 'c'
+  | 'rust'
+  | 'go'
+  | 'other';
+
+export type SolutionVisibility = 'private' | 'shared';
+
+export const SOLUTION_LANGUAGES: readonly SolutionLanguage[] = [
+  'cpp',
+  'python',
+  'java',
+  'javascript',
+  'typescript',
+  'c',
+  'rust',
+  'go',
+  'other',
+] as const;
+
+export const SOLUTION_VISIBILITIES: readonly SolutionVisibility[] = [
+  'private',
+  'shared',
+] as const;
+
+export const SOLUTION_AUTHOR_NAME_MIN = 1;
+export const SOLUTION_AUTHOR_NAME_MAX = 80;
+export const SOLUTION_CODE_MIN = 1;
+export const SOLUTION_CODE_MAX = 50000;
+export const SOLUTION_NOTE_MAX = 2000;
+
 /**
  * Approved parent challenge document (`teams/{teamId}/challenges/{challengeId}`).
- * Optional inputs (`url`, `difficulty`) normalize to `''` when omitted.
+ * Optional inputs (`url`, `difficulty`, and structured problem fields) normalize
+ * to `''` when omitted.
  */
 export interface ChallengeRecord {
   id: string;
@@ -73,11 +116,34 @@ export interface ChallengeRecord {
   platform: ChallengePlatform;
   note: string;
   difficulty: string;
+  description: string;
+  inputSpec: string;
+  outputSpec: string;
+  constraints: string;
+  sampleInput: string;
+  sampleOutput: string;
   status: ChallengeStatus;
   outcome: string;
   createdAtMs: number | null;
   updatedAtMs: number | null;
   endedAtMs: number | null;
+  schemaVersion: 1;
+}
+
+/**
+ * Member solution document
+ * (`teams/{teamId}/challenges/{challengeId}/solutions/{authorUid}`).
+ * Private by default; shared only via explicit user action.
+ */
+export interface ChallengeSolutionRecord {
+  uid: string;
+  authorDisplayName: string;
+  language: SolutionLanguage;
+  code: string;
+  note: string;
+  visibility: SolutionVisibility;
+  createdAtMs: number | null;
+  updatedAtMs: number | null;
   schemaVersion: 1;
 }
 
@@ -196,6 +262,86 @@ export function isValidChallengeDifficulty(value: unknown): value is string {
 export function isValidChallengeOutcome(value: unknown): value is string {
   if (typeof value !== 'string') return false;
   return value.length <= CHALLENGE_OUTCOME_MAX;
+}
+
+export function isValidChallengeProblemField(
+  value: unknown,
+  maxLength: number,
+): value is string {
+  if (typeof value !== 'string') return false;
+  return value.length <= maxLength;
+}
+
+export function isValidChallengeDescription(value: unknown): value is string {
+  return isValidChallengeProblemField(value, CHALLENGE_DESCRIPTION_MAX);
+}
+
+export function isValidChallengeInputSpec(value: unknown): value is string {
+  return isValidChallengeProblemField(value, CHALLENGE_INPUT_SPEC_MAX);
+}
+
+export function isValidChallengeOutputSpec(value: unknown): value is string {
+  return isValidChallengeProblemField(value, CHALLENGE_OUTPUT_SPEC_MAX);
+}
+
+export function isValidChallengeConstraints(value: unknown): value is string {
+  return isValidChallengeProblemField(value, CHALLENGE_CONSTRAINTS_MAX);
+}
+
+export function isValidChallengeSampleInput(value: unknown): value is string {
+  return isValidChallengeProblemField(value, CHALLENGE_SAMPLE_INPUT_MAX);
+}
+
+export function isValidChallengeSampleOutput(value: unknown): value is string {
+  return isValidChallengeProblemField(value, CHALLENGE_SAMPLE_OUTPUT_MAX);
+}
+
+// ---------------------------------------------------------------------------
+// Solution Type Guards & Validators (Stage 5-B)
+// ---------------------------------------------------------------------------
+
+export function isSolutionLanguage(value: unknown): value is SolutionLanguage {
+  return (
+    value === 'cpp' ||
+    value === 'python' ||
+    value === 'java' ||
+    value === 'javascript' ||
+    value === 'typescript' ||
+    value === 'c' ||
+    value === 'rust' ||
+    value === 'go' ||
+    value === 'other'
+  );
+}
+
+export function isSolutionVisibility(
+  value: unknown,
+): value is SolutionVisibility {
+  return value === 'private' || value === 'shared';
+}
+
+export function isValidSolutionAuthorName(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  if (
+    value.length < SOLUTION_AUTHOR_NAME_MIN ||
+    value.length > SOLUTION_AUTHOR_NAME_MAX
+  ) {
+    return false;
+  }
+  return value.trim().length >= 1;
+}
+
+export function isValidSolutionCode(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  if (value.length < SOLUTION_CODE_MIN || value.length > SOLUTION_CODE_MAX) {
+    return false;
+  }
+  return value.trim().length >= 1;
+}
+
+export function isValidSolutionNote(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  return value.length <= SOLUTION_NOTE_MAX;
 }
 
 /**

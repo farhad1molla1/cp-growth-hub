@@ -3,6 +3,7 @@ import {
   parseChallenge,
   parseChallengeCounts,
   parseChallengeParticipant,
+  parseChallengeSolution,
 } from '../../src/features/challenges/challengeService';
 
 describe('Team Challenge service mapping (M3-A unit)', () => {
@@ -33,6 +34,12 @@ describe('Team Challenge service mapping (M3-A unit)', () => {
       platform: 'cses',
       note: 'Classic range sum query problem.',
       difficulty: '1500',
+      description: '',
+      inputSpec: '',
+      outputSpec: '',
+      constraints: '',
+      sampleInput: '',
+      sampleOutput: '',
       status: 'active',
       outcome: '',
       createdAtMs: 1700000000000,
@@ -99,5 +106,36 @@ describe('Team Challenge service mapping (M3-A unit)', () => {
     expect(parseChallengeCounts({ ...valid, tryingCount: 1.5 })).toBeNull();
     expect(parseChallengeCounts({ ...valid, updatedAt: null })).toBeNull();
     expect(parseChallengeCounts(undefined)).toBeNull();
+  });
+
+  it('parses valid solution docs and rejects UID mismatch, blank code, bad language/visibility', () => {
+    const valid = {
+      uid: 'uid-1',
+      authorDisplayName: 'Member One',
+      language: 'cpp',
+      code: 'int main() { return 0; }',
+      note: 'O(n) solution.',
+      visibility: 'private',
+      createdAt: { toMillis: () => 1700000000000 },
+      updatedAt: { toMillis: () => 1700000001000 },
+      schemaVersion: 1,
+    };
+    expect(parseChallengeSolution('uid-1', valid)).toEqual({
+      uid: 'uid-1',
+      authorDisplayName: 'Member One',
+      language: 'cpp',
+      code: 'int main() { return 0; }',
+      note: 'O(n) solution.',
+      visibility: 'private',
+      createdAtMs: 1700000000000,
+      updatedAtMs: 1700000001000,
+      schemaVersion: 1,
+    });
+    expect(parseChallengeSolution('uid-2', valid)).toBeNull();
+    expect(parseChallengeSolution('uid-1', { ...valid, code: '   ' })).toBeNull();
+    expect(parseChallengeSolution('uid-1', { ...valid, language: 'ruby' })).toBeNull();
+    expect(parseChallengeSolution('uid-1', { ...valid, visibility: 'public' })).toBeNull();
+    expect(parseChallengeSolution('uid-1', { ...valid, schemaVersion: 2 })).toBeNull();
+    expect(parseChallengeSolution('uid-1', undefined)).toBeNull();
   });
 });

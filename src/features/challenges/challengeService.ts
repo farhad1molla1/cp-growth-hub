@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -22,19 +23,33 @@ import {
   isChallengeParticipantStatus,
   isChallengePlatform,
   isChallengeStatus,
+  isSolutionLanguage,
+  isSolutionVisibility,
+  isValidChallengeConstraints,
   isValidChallengeCounts,
+  isValidChallengeDescription,
   isValidChallengeDifficulty,
+  isValidChallengeInputSpec,
   isValidChallengeNote,
   isValidChallengeOutcome,
+  isValidChallengeOutputSpec,
+  isValidChallengeSampleInput,
+  isValidChallengeSampleOutput,
   isValidChallengeTitle,
   isValidChallengeUrl,
+  isValidSolutionAuthorName,
+  isValidSolutionCode,
+  isValidSolutionNote,
   statusToCountField,
   type ChallengeCountsRecord,
   type ChallengeParticipantRecord,
   type ChallengeParticipantStatus,
   type ChallengePlatform,
   type ChallengeRecord,
+  type ChallengeSolutionRecord,
   type ChallengeStatus,
+  type SolutionLanguage,
+  type SolutionVisibility,
 } from './challengeValidation';
 
 export const DEFAULT_CHALLENGE_LIST_LIMIT = 25;
@@ -65,6 +80,12 @@ export interface CreateChallengeInput {
   platform: ChallengePlatform;
   note: string;
   difficulty?: string;
+  description?: string;
+  inputSpec?: string;
+  outputSpec?: string;
+  constraints?: string;
+  sampleInput?: string;
+  sampleOutput?: string;
 }
 
 export interface CreateChallengeResult {
@@ -83,6 +104,12 @@ export interface UpdateChallengeInput {
   platform: ChallengePlatform;
   note: string;
   difficulty?: string;
+  description?: string;
+  inputSpec?: string;
+  outputSpec?: string;
+  constraints?: string;
+  sampleInput?: string;
+  sampleOutput?: string;
 }
 
 function challengesCol(db: Firestore, teamId: string) {
@@ -130,15 +157,33 @@ function validateEditableFields(input: {
   platform: ChallengePlatform;
   note: string;
   difficulty?: string;
+  description?: string;
+  inputSpec?: string;
+  outputSpec?: string;
+  constraints?: string;
+  sampleInput?: string;
+  sampleOutput?: string;
 }): {
   title: string;
   url: string;
   platform: ChallengePlatform;
   note: string;
   difficulty: string;
+  description: string;
+  inputSpec: string;
+  outputSpec: string;
+  constraints: string;
+  sampleInput: string;
+  sampleOutput: string;
 } {
   const url = input.url ?? '';
   const difficulty = input.difficulty ?? '';
+  const description = input.description ?? '';
+  const inputSpec = input.inputSpec ?? '';
+  const outputSpec = input.outputSpec ?? '';
+  const constraints = input.constraints ?? '';
+  const sampleInput = input.sampleInput ?? '';
+  const sampleOutput = input.sampleOutput ?? '';
 
   if (!isValidChallengeTitle(input.title)) {
     throw new ChallengeError(
@@ -163,6 +208,30 @@ function validateEditableFields(input: {
       'Challenge difficulty must be 40 characters or fewer.',
     );
   }
+  if (!isValidChallengeDescription(description)) {
+    throw new ChallengeError(
+      'Problem description must be 6000 characters or fewer.',
+    );
+  }
+  if (!isValidChallengeInputSpec(inputSpec)) {
+    throw new ChallengeError(
+      'Input specification must be 1500 characters or fewer.',
+    );
+  }
+  if (!isValidChallengeOutputSpec(outputSpec)) {
+    throw new ChallengeError(
+      'Output specification must be 1500 characters or fewer.',
+    );
+  }
+  if (!isValidChallengeConstraints(constraints)) {
+    throw new ChallengeError('Constraints must be 1500 characters or fewer.');
+  }
+  if (!isValidChallengeSampleInput(sampleInput)) {
+    throw new ChallengeError('Sample input must be 2000 characters or fewer.');
+  }
+  if (!isValidChallengeSampleOutput(sampleOutput)) {
+    throw new ChallengeError('Sample output must be 2000 characters or fewer.');
+  }
 
   return {
     title: input.title,
@@ -170,6 +239,12 @@ function validateEditableFields(input: {
     platform: input.platform,
     note: input.note,
     difficulty,
+    description,
+    inputSpec,
+    outputSpec,
+    constraints,
+    sampleInput,
+    sampleOutput,
   };
 }
 
@@ -191,6 +266,12 @@ export function parseChallenge(
   const platform = raw['platform'];
   const note = raw['note'];
   const difficulty = raw['difficulty'];
+  const description = raw['description'];
+  const inputSpec = raw['inputSpec'];
+  const outputSpec = raw['outputSpec'];
+  const constraints = raw['constraints'];
+  const sampleInput = raw['sampleInput'];
+  const sampleOutput = raw['sampleOutput'];
   const status = raw['status'];
   const outcome = raw['outcome'];
   const schemaVersion = raw['schemaVersion'];
@@ -202,6 +283,27 @@ export function parseChallenge(
   if (!isChallengePlatform(platform)) return null;
   if (!isValidChallengeNote(note)) return null;
   if (difficulty !== undefined && !isValidChallengeDifficulty(difficulty)) {
+    return null;
+  }
+  if (description !== undefined && !isValidChallengeDescription(description)) {
+    return null;
+  }
+  if (inputSpec !== undefined && !isValidChallengeInputSpec(inputSpec)) {
+    return null;
+  }
+  if (outputSpec !== undefined && !isValidChallengeOutputSpec(outputSpec)) {
+    return null;
+  }
+  if (constraints !== undefined && !isValidChallengeConstraints(constraints)) {
+    return null;
+  }
+  if (sampleInput !== undefined && !isValidChallengeSampleInput(sampleInput)) {
+    return null;
+  }
+  if (
+    sampleOutput !== undefined &&
+    !isValidChallengeSampleOutput(sampleOutput)
+  ) {
     return null;
   }
   if (!isChallengeStatus(status)) return null;
@@ -217,6 +319,12 @@ export function parseChallenge(
     platform,
     note,
     difficulty: typeof difficulty === 'string' ? difficulty : '',
+    description: typeof description === 'string' ? description : '',
+    inputSpec: typeof inputSpec === 'string' ? inputSpec : '',
+    outputSpec: typeof outputSpec === 'string' ? outputSpec : '',
+    constraints: typeof constraints === 'string' ? constraints : '',
+    sampleInput: typeof sampleInput === 'string' ? sampleInput : '',
+    sampleOutput: typeof sampleOutput === 'string' ? sampleOutput : '',
     status,
     outcome,
     createdAtMs: readTimestampMs(raw['createdAt']),
@@ -256,6 +364,12 @@ export async function createChallenge(
     platform: fields.platform,
     note: fields.note,
     difficulty: fields.difficulty,
+    description: fields.description,
+    inputSpec: fields.inputSpec,
+    outputSpec: fields.outputSpec,
+    constraints: fields.constraints,
+    sampleInput: fields.sampleInput,
+    sampleOutput: fields.sampleOutput,
     status: 'active',
     outcome: '',
     createdAt: serverTimestamp(),
@@ -282,6 +396,12 @@ export async function createChallenge(
       platform: fields.platform,
       note: fields.note,
       difficulty: fields.difficulty,
+      description: fields.description,
+      inputSpec: fields.inputSpec,
+      outputSpec: fields.outputSpec,
+      constraints: fields.constraints,
+      sampleInput: fields.sampleInput,
+      sampleOutput: fields.sampleOutput,
       status: 'active',
       outcome: '',
       createdAtMs: null,
@@ -386,6 +506,12 @@ export async function updateChallenge(
     platform: fields.platform,
     note: fields.note,
     difficulty: fields.difficulty,
+    description: fields.description,
+    inputSpec: fields.inputSpec,
+    outputSpec: fields.outputSpec,
+    constraints: fields.constraints,
+    sampleInput: fields.sampleInput,
+    sampleOutput: fields.sampleOutput,
     updatedAt: serverTimestamp(),
   });
 }
@@ -803,7 +929,7 @@ export async function deleteChallengeAsAdmin(
     });
   }
 
-  // Step 2: Drain participants in bounded batches (max 400 per batch).
+  // Step 2: Drain participants and solutions in bounded batches (max 400 per batch).
   const partCol = collection(
     db,
     'teams',
@@ -824,11 +950,32 @@ export async function deleteChallengeAsAdmin(
     await batch.commit();
   }
 
-  // Step 3: Explicitly verify no participant documents remain before finalizing.
-  const verifyEmpty = await getDocs(query(partCol, limit(1)));
-  if (!verifyEmpty.empty) {
+  const solCol = solutionsCol(db, teamId, challengeId);
+  while (true) {
+    const snap = await getDocs(query(solCol, limit(DELETE_BATCH_LIMIT)));
+    if (snap.empty) {
+      break;
+    }
+    const batch = writeBatch(db);
+    for (const solSnap of snap.docs) {
+      batch.delete(solSnap.ref);
+    }
+    await batch.commit();
+  }
+
+  // Step 3: Explicitly verify no participant or solution documents remain before finalizing.
+  const [verifyPartEmpty, verifySolEmpty] = await Promise.all([
+    getDocs(query(partCol, limit(1))),
+    getDocs(query(solCol, limit(1))),
+  ]);
+  if (!verifyPartEmpty.empty) {
     throw new ChallengeError(
       'Participant cleanup is incomplete; retry deletion to resume.',
+    );
+  }
+  if (!verifySolEmpty.empty) {
+    throw new ChallengeError(
+      'Solution cleanup is incomplete; retry deletion to resume.',
     );
   }
 
@@ -855,4 +1002,320 @@ export async function deleteChallengeAsAdmin(
     schemaVersion: 1,
   });
   await finalBatch.commit();
+}
+
+// ---------------------------------------------------------------------------
+// Stage 5-B: Member Solutions (Private by Default, Explicit Team Sharing)
+// ---------------------------------------------------------------------------
+
+export const DEFAULT_SHARED_SOLUTIONS_LIMIT = 50;
+
+function solutionsCol(db: Firestore, teamId: string, challengeId: string) {
+  return collection(db, 'teams', teamId, 'challenges', challengeId, 'solutions');
+}
+
+function solutionDocRef(
+  db: Firestore,
+  teamId: string,
+  challengeId: string,
+  authorUid: string,
+) {
+  return doc(
+    db,
+    'teams',
+    teamId,
+    'challenges',
+    challengeId,
+    'solutions',
+    authorUid,
+  );
+}
+
+export interface SaveOwnSolutionInput {
+  authorDisplayName: string;
+  language: SolutionLanguage;
+  code: string;
+  note?: string;
+}
+
+/**
+ * Safely maps a raw Firestore solution document into a plain
+ * ChallengeSolutionRecord. Returns null if malformed or UID mismatched.
+ */
+export function parseChallengeSolution(
+  expectedUid: string,
+  raw: Record<string, unknown> | undefined,
+): ChallengeSolutionRecord | null {
+  if (!raw) return null;
+
+  const uid = raw['uid'];
+  const authorDisplayName = raw['authorDisplayName'];
+  const language = raw['language'];
+  const code = raw['code'];
+  const note = raw['note'];
+  const visibility = raw['visibility'];
+  const schemaVersion = raw['schemaVersion'];
+
+  if (typeof uid !== 'string' || uid !== expectedUid || uid.length === 0) {
+    return null;
+  }
+  if (!isValidSolutionAuthorName(authorDisplayName)) return null;
+  if (!isSolutionLanguage(language)) return null;
+  if (!isValidSolutionCode(code)) return null;
+  if (!isValidSolutionNote(note)) return null;
+  if (!isSolutionVisibility(visibility)) return null;
+  if (schemaVersion !== 1) return null;
+
+  return {
+    uid,
+    authorDisplayName,
+    language,
+    code,
+    note,
+    visibility,
+    createdAtMs: readTimestampMs(raw['createdAt']),
+    updatedAtMs: readTimestampMs(raw['updatedAt']),
+    schemaVersion: 1,
+  };
+}
+
+/**
+ * Reads the current user's own solution document (private or shared).
+ * Returns null if no solution exists yet.
+ */
+export async function getOwnSolution(
+  db: Firestore,
+  teamId: string,
+  challengeId: string,
+  actorUid: string,
+): Promise<ChallengeSolutionRecord | null> {
+  if (typeof actorUid !== 'string' || actorUid.trim().length === 0) {
+    throw new ChallengeError('Authentication required to read your solution.');
+  }
+  assertValidDocId(teamId, 'teamId');
+  assertValidDocId(challengeId, 'challengeId');
+  assertValidDocId(actorUid, 'actorUid');
+
+  const snap = await getDoc(solutionDocRef(db, teamId, challengeId, actorUid));
+  if (!snap.exists()) return null;
+  const parsed = parseChallengeSolution(
+    actorUid,
+    snap.data() as Record<string, unknown>,
+  );
+  if (!parsed) {
+    throw new ChallengeError('Malformed solution record.');
+  }
+  return parsed;
+}
+
+/**
+ * Creates or updates the current user's own solution.
+ * - New solutions are ALWAYS created with `visibility: 'private'`.
+ * - Updating an existing solution preserves its current visibility (never
+ *   silently shares code).
+ */
+export async function saveOwnSolution(
+  db: Firestore,
+  teamId: string,
+  challengeId: string,
+  actorUid: string,
+  input: SaveOwnSolutionInput,
+): Promise<ChallengeSolutionRecord> {
+  if (typeof actorUid !== 'string' || actorUid.trim().length === 0) {
+    throw new ChallengeError('Authentication required to save a solution.');
+  }
+  assertValidDocId(teamId, 'teamId');
+  assertValidDocId(challengeId, 'challengeId');
+  assertValidDocId(actorUid, 'actorUid');
+
+  const authorDisplayName = input.authorDisplayName.trim();
+  const note = input.note ?? '';
+
+  if (!isValidSolutionAuthorName(authorDisplayName)) {
+    throw new ChallengeError(
+      'Author display name must be 1–80 characters and cannot be blank.',
+    );
+  }
+  if (!isSolutionLanguage(input.language)) {
+    throw new ChallengeError('Invalid programming language.');
+  }
+  if (!isValidSolutionCode(input.code)) {
+    throw new ChallengeError(
+      'Solution code must be 1–50000 characters and cannot be blank.',
+    );
+  }
+  if (!isValidSolutionNote(note)) {
+    throw new ChallengeError('Solution note must be 2000 characters or fewer.');
+  }
+
+  const ref = solutionDocRef(db, teamId, challengeId, actorUid);
+
+  return runTransaction(db, async (tx) => {
+    const existingSnap = await tx.get(ref);
+    if (!existingSnap.exists()) {
+      tx.set(ref, {
+        uid: actorUid,
+        authorDisplayName,
+        language: input.language,
+        code: input.code,
+        note,
+        visibility: 'private',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        schemaVersion: 1,
+      });
+      return {
+        uid: actorUid,
+        authorDisplayName,
+        language: input.language,
+        code: input.code,
+        note,
+        visibility: 'private',
+        createdAtMs: null,
+        updatedAtMs: null,
+        schemaVersion: 1,
+      };
+    }
+
+    const existing = parseChallengeSolution(
+      actorUid,
+      existingSnap.data() as Record<string, unknown>,
+    );
+    if (!existing) {
+      throw new ChallengeError('Malformed existing solution record.');
+    }
+
+    tx.update(ref, {
+      authorDisplayName,
+      language: input.language,
+      code: input.code,
+      note,
+      updatedAt: serverTimestamp(),
+    });
+
+    return {
+      ...existing,
+      authorDisplayName,
+      language: input.language,
+      code: input.code,
+      note,
+    };
+  });
+}
+
+/**
+ * Explicitly changes the visibility of the caller's existing solution.
+ * Only owner is permitted by Firestore Rules.
+ */
+export async function setOwnSolutionVisibility(
+  db: Firestore,
+  teamId: string,
+  challengeId: string,
+  actorUid: string,
+  visibility: SolutionVisibility,
+): Promise<void> {
+  if (typeof actorUid !== 'string' || actorUid.trim().length === 0) {
+    throw new ChallengeError(
+      'Authentication required to change solution visibility.',
+    );
+  }
+  assertValidDocId(teamId, 'teamId');
+  assertValidDocId(challengeId, 'challengeId');
+  assertValidDocId(actorUid, 'actorUid');
+
+  if (!isSolutionVisibility(visibility)) {
+    throw new ChallengeError('Invalid solution visibility.');
+  }
+
+  await updateDoc(solutionDocRef(db, teamId, challengeId, actorUid), {
+    visibility,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+/**
+ * Deletes the current user's own solution document.
+ * Firestore Rules restrict this to the owner while challenge is not deleting.
+ */
+export async function deleteOwnSolution(
+  db: Firestore,
+  teamId: string,
+  challengeId: string,
+  actorUid: string,
+): Promise<void> {
+  if (typeof actorUid !== 'string' || actorUid.trim().length === 0) {
+    throw new ChallengeError('Authentication required to delete a solution.');
+  }
+  assertValidDocId(teamId, 'teamId');
+  assertValidDocId(challengeId, 'challengeId');
+  assertValidDocId(actorUid, 'actorUid');
+
+  await deleteDoc(solutionDocRef(db, teamId, challengeId, actorUid));
+}
+
+/**
+ * Lists ONLY explicitly shared solutions (`visibility == 'shared'`), ordered by
+ * most recently updated. Never fetches or exposes private solutions.
+ */
+export async function listSharedSolutions(
+  db: Firestore,
+  teamId: string,
+  challengeId: string,
+  maxResults = DEFAULT_SHARED_SOLUTIONS_LIMIT,
+): Promise<ChallengeSolutionRecord[]> {
+  assertValidDocId(teamId, 'teamId');
+  assertValidDocId(challengeId, 'challengeId');
+  if (
+    !Number.isInteger(maxResults) ||
+    maxResults < 1 ||
+    maxResults > DEFAULT_SHARED_SOLUTIONS_LIMIT
+  ) {
+    throw new ChallengeError(
+      `maxResults must be an integer between 1 and ${DEFAULT_SHARED_SOLUTIONS_LIMIT}.`,
+    );
+  }
+
+  const q = query(
+    solutionsCol(db, teamId, challengeId),
+    where('visibility', '==', 'shared'),
+    orderBy('updatedAt', 'desc'),
+    limit(maxResults),
+  );
+  const snapshot = await getDocs(q);
+  const records: ChallengeSolutionRecord[] = [];
+  for (const snap of snapshot.docs) {
+    const parsed = parseChallengeSolution(
+      snap.id,
+      snap.data() as Record<string, unknown>,
+    );
+    if (parsed && parsed.visibility === 'shared') {
+      records.push(parsed);
+    }
+  }
+  return records;
+}
+
+/**
+ * Reads an individual explicitly shared solution by author UID.
+ */
+export async function getSharedSolution(
+  db: Firestore,
+  teamId: string,
+  challengeId: string,
+  authorUid: string,
+): Promise<ChallengeSolutionRecord | null> {
+  assertValidDocId(teamId, 'teamId');
+  assertValidDocId(challengeId, 'challengeId');
+  assertValidDocId(authorUid, 'authorUid');
+
+  const snap = await getDoc(solutionDocRef(db, teamId, challengeId, authorUid));
+  if (!snap.exists()) return null;
+  const parsed = parseChallengeSolution(
+    authorUid,
+    snap.data() as Record<string, unknown>,
+  );
+  if (!parsed || parsed.visibility !== 'shared') {
+    return null;
+  }
+  return parsed;
 }

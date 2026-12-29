@@ -126,6 +126,12 @@ rules_version = '2';
 //   - platform: string (required, 'codeforces' | 'leetcode' | 'cses' | 'atcoder' | 'codechef' | 'other')
 //   - note: string (required, non-blank, 1-500 chars)
 //   - difficulty: string (optional, 0-40 chars)
+//   - description: string (optional, 0-6000 chars)
+//   - inputSpec: string (optional, 0-1500 chars)
+//   - outputSpec: string (optional, 0-1500 chars)
+//   - constraints: string (optional, 0-1500 chars)
+//   - sampleInput: string (optional, 0-2000 chars)
+//   - sampleOutput: string (optional, 0-2000 chars)
 //   - status: string (required, 'active' | 'completed' | 'closed' | 'deleting')
 //   - outcome: string (required, 0-1000 chars)
 //   - createdAt: timestamp (required, immutable, == request.time on create)
@@ -144,6 +150,17 @@ rules_version = '2';
 //   - status: string (required, 'interested' | 'trying' | 'solved')
 //   - joinedAt: timestamp (required, immutable, == request.time on create)
 //   - updatedAt: timestamp (required, == request.time)
+//
+// Subcollection: teams/{teamId}/challenges/{challengeId}/solutions/{authorUid} (TEAM — Workspace)
+//   - uid: string (required, immutable, == authorUid)
+//   - authorDisplayName: string (required, non-blank, 1-80 chars)
+//   - language: string (required, 'cpp' | 'python' | 'java' | 'javascript' | 'typescript' | 'c' | 'rust' | 'go' | 'other')
+//   - code: string (required, non-blank, 1-50000 chars)
+//   - note: string (required, 0-2000 chars)
+//   - visibility: string (required, 'private' | 'shared'; must be 'private' on create)
+//   - createdAt: timestamp (required, immutable, == request.time on create)
+//   - updatedAt: timestamp (required, == request.time)
+//   - schemaVersion: int (required, immutable, == 1)
 //
 // ===============================================================
 
@@ -520,6 +537,7 @@ service cloud.firestore {
       ];
       let allowed = [
         'teamId', 'createdBy', 'title', 'url', 'platform', 'note', 'difficulty',
+        'description', 'inputSpec', 'outputSpec', 'constraints', 'sampleInput', 'sampleOutput',
         'status', 'outcome', 'createdAt', 'updatedAt', 'endedAt', 'schemaVersion'
       ];
       return data.keys().hasAll(required)
@@ -532,11 +550,35 @@ service cloud.firestore {
         && data.platform in ['codeforces', 'leetcode', 'cses', 'atcoder', 'codechef', 'other']
         && isValidNonBlankString(data.note, 1, 500)
         && isValidOptionalString(data, 'difficulty', 0, 40)
+        && isValidOptionalString(data, 'description', 0, 6000)
+        && isValidOptionalString(data, 'inputSpec', 0, 1500)
+        && isValidOptionalString(data, 'outputSpec', 0, 1500)
+        && isValidOptionalString(data, 'constraints', 0, 1500)
+        && isValidOptionalString(data, 'sampleInput', 0, 2000)
+        && isValidOptionalString(data, 'sampleOutput', 0, 2000)
         && data.status in ['active', 'completed', 'closed', 'deleting']
         && isValidString(data.outcome, 0, 1000)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp
         && isValidTimestampOrNull(data.endedAt)
+        && data.schemaVersion is int && data.schemaVersion == 1;
+    }
+
+    function isValidChallengeSolution(data, authorUid) {
+      let allowed = [
+        'uid', 'authorDisplayName', 'language', 'code', 'note',
+        'visibility', 'createdAt', 'updatedAt', 'schemaVersion'
+      ];
+      return data.keys().hasAll(allowed)
+        && data.keys().hasOnly(allowed)
+        && data.uid is string && data.uid == authorUid
+        && isValidNonBlankString(data.authorDisplayName, 1, 80)
+        && data.language in ['cpp', 'python', 'java', 'javascript', 'typescript', 'c', 'rust', 'go', 'other']
+        && isValidNonBlankString(data.code, 1, 50000)
+        && isValidString(data.note, 0, 2000)
+        && data.visibility in ['private', 'shared']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
         && data.schemaVersion is int && data.schemaVersion == 1;
     }
 
@@ -878,6 +920,47 @@ service cloud.firestore {
 
           allow delete: if isTeamAdminFast(teamId)
             && get(challengeDocPath(teamId, challengeId)).data.status == 'deleting';
+        }
+
+        // Challenge Solution Workspace (private by default; explicit share via update)
+        match /solutions/{authorUid} {
+          // Owner can always get own solution; other active members can get only shared solutions
+          // on non-deleting challenges; Admins can read others' private solutions ONLY while deleting.
+          allow get: if (isActiveMemberFast(teamId) && request.auth.uid == authorUid)
+            || (isActiveMemberFast(teamId)
+                && resource.data.visibility == 'shared'
+                && get(challengeDocPath(teamId, challengeId)).data.status in ['active', 'completed', 'closed'])
+            || (isTeamAdminFast(teamId)
+                && get(challengeDocPath(teamId, challengeId)).data.status == 'deleting');
+
+          // Unfiltered list queries outside 'deleting' are denied; members must filter visibility == 'shared'.
+          allow list: if (isActiveMemberFast(teamId)
+              && resource.data.visibility == 'shared'
+              && get(challengeDocPath(teamId, challengeId)).data.status in ['active', 'completed', 'closed'])
+            || (isTeamAdminFast(teamId)
+                && get(challengeDocPath(teamId, challengeId)).data.status == 'deleting');
+
+          // Enforce private-by-default on create; sharing is an explicit separate update.
+          allow create: if isActiveMemberFast(teamId)
+            && request.auth.uid == authorUid
+            && get(challengeDocPath(teamId, challengeId)).data.status in ['active', 'completed', 'closed']
+            && isValidChallengeSolution(request.resource.data, authorUid)
+            && request.resource.data.visibility == 'private'
+            && request.resource.data.createdAt == request.time
+            && request.resource.data.updatedAt == request.time;
+
+          allow update: if isActiveMemberFast(teamId)
+            && request.auth.uid == authorUid
+            && get(challengeDocPath(teamId, challengeId)).data.status in ['active', 'completed', 'closed']
+            && isValidChallengeSolution(request.resource.data, authorUid)
+            && areImmutableFieldsUnchanged(['uid', 'createdAt', 'schemaVersion'])
+            && request.resource.data.updatedAt == request.time;
+
+          allow delete: if (isActiveMemberFast(teamId)
+              && request.auth.uid == authorUid
+              && get(challengeDocPath(teamId, challengeId)).data.status in ['active', 'completed', 'closed'])
+            || (isTeamAdminFast(teamId)
+                && get(challengeDocPath(teamId, challengeId)).data.status == 'deleting');
         }
       }
     }

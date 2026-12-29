@@ -1,6 +1,7 @@
 import {
   CheckCircle2,
   ChevronUp,
+  Code2,
   ExternalLink,
   Flag,
   Pencil,
@@ -25,6 +26,7 @@ import { Textarea } from '../../components/ui/Textarea';
 import { getFirebaseClient } from '../../lib/firebase/client';
 import { useAuth } from '../auth/AuthContext';
 import { extractProblemHostname } from '../practice/practiceHelpers';
+import { ChallengeWorkspaceView } from './ChallengeWorkspaceView';
 import {
   closeChallenge,
   completeChallenge,
@@ -38,11 +40,17 @@ import {
   updateChallenge,
 } from './challengeService';
 import {
+  CHALLENGE_CONSTRAINTS_MAX,
+  CHALLENGE_DESCRIPTION_MAX,
   CHALLENGE_DIFFICULTY_MAX,
+  CHALLENGE_INPUT_SPEC_MAX,
   CHALLENGE_NOTE_MAX,
   CHALLENGE_OUTCOME_MAX,
+  CHALLENGE_OUTPUT_SPEC_MAX,
   CHALLENGE_PARTICIPANT_STATUSES,
   CHALLENGE_PLATFORMS,
+  CHALLENGE_SAMPLE_INPUT_MAX,
+  CHALLENGE_SAMPLE_OUTPUT_MAX,
   CHALLENGE_TITLE_MAX,
   CHALLENGE_URL_MAX,
   isChallengeParticipantStatus,
@@ -110,7 +118,17 @@ function formatDate(ms: number | null): string {
   return new Date(ms).toLocaleString();
 }
 
-export function TeamChallengesView() {
+export interface TeamChallengesViewProps {
+  initialSelectedId?: string | null;
+  onInitialSelectedConsumed?: () => void;
+  onWorkspaceOpenChange?: (open: boolean) => void;
+}
+
+export function TeamChallengesView({
+  initialSelectedId,
+  onInitialSelectedConsumed,
+  onWorkspaceOpenChange,
+}: TeamChallengesViewProps = {}) {
   const { access } = useAuth();
   const teamId = access.state === 'active-member' ? access.teamId : null;
   const uid = access.state === 'active-member' ? access.uid : null;
@@ -136,6 +154,12 @@ export function TeamChallengesView() {
   const [newNote, setNewNote] = useState('');
   const [newUrl, setNewUrl] = useState('');
   const [newDifficulty, setNewDifficulty] = useState('');
+  const [newDescription, setNewDescription] = useState('');
+  const [newInputSpec, setNewInputSpec] = useState('');
+  const [newOutputSpec, setNewOutputSpec] = useState('');
+  const [newConstraints, setNewConstraints] = useState('');
+  const [newSampleInput, setNewSampleInput] = useState('');
+  const [newSampleOutput, setNewSampleOutput] = useState('');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [createMessage, setCreateMessage] = useState<string | null>(null);
@@ -147,7 +171,14 @@ export function TeamChallengesView() {
   const [editNote, setEditNote] = useState('');
   const [editUrl, setEditUrl] = useState('');
   const [editDifficulty, setEditDifficulty] = useState('');
+  const [editDescription, setEditDescription] = useState('');
+  const [editInputSpec, setEditInputSpec] = useState('');
+  const [editOutputSpec, setEditOutputSpec] = useState('');
+  const [editConstraints, setEditConstraints] = useState('');
+  const [editSampleInput, setEditSampleInput] = useState('');
+  const [editSampleOutput, setEditSampleOutput] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
 
   // Lifecycle & participation busy states
   const [participating, setParticipating] = useState(false);
@@ -244,9 +275,22 @@ export function TeamChallengesView() {
     setDetailError(null);
     setDetailMessage(null);
     if (teamId) {
-      void refreshList(null);
+      void refreshList(initialSelectedId ?? undefined);
     }
-  }, [teamId, statusFilter, refreshList]);
+  }, [teamId, statusFilter, refreshList]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Consume deep-link target challenge ID once it has been applied.
+  useEffect(() => {
+    if (!initialSelectedId || !hasLoadedList) return;
+    if (statusFilter !== 'active') {
+      setStatusFilter('active');
+      return;
+    }
+    if (challenges.some((c) => c.id === initialSelectedId)) {
+      setSelectedId(initialSelectedId);
+    }
+    onInitialSelectedConsumed?.();
+  }, [initialSelectedId, hasLoadedList, statusFilter, challenges, onInitialSelectedConsumed]);
 
   useEffect(() => {
     setEditing(false);
@@ -262,8 +306,16 @@ export function TeamChallengesView() {
       setEditNote(selectedChallenge.note);
       setEditUrl(selectedChallenge.url);
       setEditDifficulty(selectedChallenge.difficulty);
+      setEditDescription(selectedChallenge.description);
+      setEditInputSpec(selectedChallenge.inputSpec);
+      setEditOutputSpec(selectedChallenge.outputSpec);
+      setEditConstraints(selectedChallenge.constraints);
+      setEditSampleInput(selectedChallenge.sampleInput);
+      setEditSampleOutput(selectedChallenge.sampleOutput);
       setOutcomeInput(selectedChallenge.outcome);
       void refreshDetail(selectedChallenge.id);
+    } else {
+      setWorkspaceOpen(false);
     }
   }, [selectedChallenge?.id, refreshDetail]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -324,12 +376,24 @@ export function TeamChallengesView() {
         note: newNote,
         url: newUrl,
         difficulty: newDifficulty,
+        description: newDescription,
+        inputSpec: newInputSpec,
+        outputSpec: newOutputSpec,
+        constraints: newConstraints,
+        sampleInput: newSampleInput,
+        sampleOutput: newSampleOutput,
       });
       if (!mountedRef.current) return;
       setNewTitle('');
       setNewNote('');
       setNewUrl('');
       setNewDifficulty('');
+      setNewDescription('');
+      setNewInputSpec('');
+      setNewOutputSpec('');
+      setNewConstraints('');
+      setNewSampleInput('');
+      setNewSampleOutput('');
       setNewPlatform('codeforces');
       setCreateOpen(false);
       setCreateMessage('Challenge created.');
@@ -382,6 +446,12 @@ export function TeamChallengesView() {
         note: editNote,
         url: editUrl,
         difficulty: editDifficulty,
+        description: editDescription,
+        inputSpec: editInputSpec,
+        outputSpec: editOutputSpec,
+        constraints: editConstraints,
+        sampleInput: editSampleInput,
+        sampleOutput: editSampleOutput,
       });
       if (!mountedRef.current) return;
       setEditing(false);
@@ -499,6 +569,22 @@ export function TeamChallengesView() {
       if (mountedRef.current) setDeleting(false);
     }
   };
+
+  useEffect(() => {
+    onWorkspaceOpenChange?.(workspaceOpen && selectedChallenge !== null);
+    return () => {
+      onWorkspaceOpenChange?.(false);
+    };
+  }, [workspaceOpen, selectedChallenge, onWorkspaceOpenChange]);
+
+  if (workspaceOpen && selectedChallenge) {
+    return (
+      <ChallengeWorkspaceView
+        challenge={selectedChallenge}
+        onBack={() => setWorkspaceOpen(false)}
+      />
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -626,6 +712,62 @@ export function TeamChallengesView() {
               onChange={(e) => setNewDifficulty(e.target.value)}
             />
           </div>
+
+          <details className="rounded-control border border-line-subtle bg-surface-2/60 p-3">
+            <summary className="cursor-pointer text-xs font-medium text-content-secondary hover:text-content-primary">
+              Optional problem statement &amp; samples (for Workspace)
+            </summary>
+            <div className="mt-3 space-y-3">
+              <Textarea
+                label="Problem description (optional)"
+                rows={4}
+                maxLength={CHALLENGE_DESCRIPTION_MAX}
+                value={newDescription}
+                onChange={(e) => setNewDescription(e.target.value)}
+              />
+              <Textarea
+                label="Constraints (optional)"
+                rows={2}
+                maxLength={CHALLENGE_CONSTRAINTS_MAX}
+                value={newConstraints}
+                onChange={(e) => setNewConstraints(e.target.value)}
+              />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Textarea
+                  label="Input specification (optional)"
+                  rows={2}
+                  maxLength={CHALLENGE_INPUT_SPEC_MAX}
+                  value={newInputSpec}
+                  onChange={(e) => setNewInputSpec(e.target.value)}
+                />
+                <Textarea
+                  label="Output specification (optional)"
+                  rows={2}
+                  maxLength={CHALLENGE_OUTPUT_SPEC_MAX}
+                  value={newOutputSpec}
+                  onChange={(e) => setNewOutputSpec(e.target.value)}
+                />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Textarea
+                  label="Sample input (optional)"
+                  rows={3}
+                  maxLength={CHALLENGE_SAMPLE_INPUT_MAX}
+                  className="font-mono text-xs"
+                  value={newSampleInput}
+                  onChange={(e) => setNewSampleInput(e.target.value)}
+                />
+                <Textarea
+                  label="Sample output (optional)"
+                  rows={3}
+                  maxLength={CHALLENGE_SAMPLE_OUTPUT_MAX}
+                  className="font-mono text-xs"
+                  value={newSampleOutput}
+                  onChange={(e) => setNewSampleOutput(e.target.value)}
+                />
+              </div>
+            </div>
+          </details>
 
           {createError ? (
             <p role="alert" className="text-xs text-danger">
@@ -763,23 +905,41 @@ export function TeamChallengesView() {
                         </h2>
                       </div>
 
-                      {canManageSelected ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => {
-                            setEditTitle(selectedChallenge.title);
-                            setEditPlatform(selectedChallenge.platform);
-                            setEditNote(selectedChallenge.note);
-                            setEditUrl(selectedChallenge.url);
-                            setEditDifficulty(selectedChallenge.difficulty);
-                            setEditing(true);
-                          }}
-                        >
-                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                          Edit
-                        </Button>
-                      ) : null}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {selectedChallenge.status !== 'deleting' ? (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={() => setWorkspaceOpen(true)}
+                          >
+                            <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Open Workspace
+                          </Button>
+                        ) : null}
+                        {canManageSelected ? (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => {
+                              setEditTitle(selectedChallenge.title);
+                              setEditPlatform(selectedChallenge.platform);
+                              setEditNote(selectedChallenge.note);
+                              setEditUrl(selectedChallenge.url);
+                              setEditDifficulty(selectedChallenge.difficulty);
+                              setEditDescription(selectedChallenge.description);
+                              setEditInputSpec(selectedChallenge.inputSpec);
+                              setEditOutputSpec(selectedChallenge.outputSpec);
+                              setEditConstraints(selectedChallenge.constraints);
+                              setEditSampleInput(selectedChallenge.sampleInput);
+                              setEditSampleOutput(selectedChallenge.sampleOutput);
+                              setEditing(true);
+                            }}
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                            Edit
+                          </Button>
+                        ) : null}
+                      </div>
                     </div>
 
                     <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-content-secondary">
@@ -867,6 +1027,61 @@ export function TeamChallengesView() {
                         onChange={(e) => setEditDifficulty(e.target.value)}
                       />
                     </div>
+                    <details className="rounded-control border border-line-subtle bg-surface-2/60 p-3">
+                      <summary className="cursor-pointer text-xs font-medium text-content-secondary hover:text-content-primary">
+                        Optional problem statement &amp; samples (for Workspace)
+                      </summary>
+                      <div className="mt-3 space-y-3">
+                        <Textarea
+                          label="Problem description (optional)"
+                          rows={4}
+                          maxLength={CHALLENGE_DESCRIPTION_MAX}
+                          value={editDescription}
+                          onChange={(e) => setEditDescription(e.target.value)}
+                        />
+                        <Textarea
+                          label="Constraints (optional)"
+                          rows={2}
+                          maxLength={CHALLENGE_CONSTRAINTS_MAX}
+                          value={editConstraints}
+                          onChange={(e) => setEditConstraints(e.target.value)}
+                        />
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <Textarea
+                            label="Input specification (optional)"
+                            rows={2}
+                            maxLength={CHALLENGE_INPUT_SPEC_MAX}
+                            value={editInputSpec}
+                            onChange={(e) => setEditInputSpec(e.target.value)}
+                          />
+                          <Textarea
+                            label="Output specification (optional)"
+                            rows={2}
+                            maxLength={CHALLENGE_OUTPUT_SPEC_MAX}
+                            value={editOutputSpec}
+                            onChange={(e) => setEditOutputSpec(e.target.value)}
+                          />
+                        </div>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <Textarea
+                            label="Sample input (optional)"
+                            rows={3}
+                            maxLength={CHALLENGE_SAMPLE_INPUT_MAX}
+                            className="font-mono text-xs"
+                            value={editSampleInput}
+                            onChange={(e) => setEditSampleInput(e.target.value)}
+                          />
+                          <Textarea
+                            label="Sample output (optional)"
+                            rows={3}
+                            maxLength={CHALLENGE_SAMPLE_OUTPUT_MAX}
+                            className="font-mono text-xs"
+                            value={editSampleOutput}
+                            onChange={(e) => setEditSampleOutput(e.target.value)}
+                          />
+                        </div>
+                      </div>
+                    </details>
                     <div className="flex flex-wrap items-center justify-end gap-2">
                       <Button
                         variant="ghost"

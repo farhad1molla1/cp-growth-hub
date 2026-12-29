@@ -3,18 +3,31 @@ import {
   CHALLENGE_PARTICIPANT_STATUSES,
   CHALLENGE_PLATFORMS,
   CHALLENGE_STATUSES,
+  SOLUTION_LANGUAGES,
+  SOLUTION_VISIBILITIES,
   canTransitionChallengeStatus,
   challengeDeleteAuditId,
   isChallengeParticipantStatus,
   isChallengePlatform,
   isChallengeStatus,
+  isSolutionLanguage,
+  isSolutionVisibility,
+  isValidChallengeConstraints,
   isValidChallengeCounts,
+  isValidChallengeDescription,
   isValidChallengeDifficulty,
+  isValidChallengeInputSpec,
   isValidChallengeNote,
   isValidChallengeOutcome,
+  isValidChallengeOutputSpec,
   isValidChallengeParticipantStatus,
+  isValidChallengeSampleInput,
+  isValidChallengeSampleOutput,
   isValidChallengeTitle,
   isValidChallengeUrl,
+  isValidSolutionAuthorName,
+  isValidSolutionCode,
+  isValidSolutionNote,
   statusToCountField,
 } from '../../src/features/challenges/challengeValidation';
 
@@ -300,6 +313,69 @@ describe('Team Challenge validation & pure helpers (M1)', () => {
       expect(() => challengeDeleteAuditId('__reserved__', 'c1')).toThrow();
       expect(() => challengeDeleteAuditId('t'.repeat(129), 'c1')).toThrow();
       expect(() => challengeDeleteAuditId('team-a', 'c'.repeat(129))).toThrow();
+    });
+  });
+
+  describe('structured problem fields (Stage 5-B)', () => {
+    it('enforces optional field bounds accurately', () => {
+      expect(isValidChallengeDescription('')).toBe(true);
+      expect(isValidChallengeDescription('d'.repeat(6000))).toBe(true);
+      expect(isValidChallengeDescription('d'.repeat(6001))).toBe(false);
+
+      expect(isValidChallengeInputSpec('i'.repeat(1500))).toBe(true);
+      expect(isValidChallengeInputSpec('i'.repeat(1501))).toBe(false);
+
+      expect(isValidChallengeOutputSpec('o'.repeat(1500))).toBe(true);
+      expect(isValidChallengeOutputSpec('o'.repeat(1501))).toBe(false);
+
+      expect(isValidChallengeConstraints('c'.repeat(1500))).toBe(true);
+      expect(isValidChallengeConstraints('c'.repeat(1501))).toBe(false);
+
+      expect(isValidChallengeSampleInput('s'.repeat(2000))).toBe(true);
+      expect(isValidChallengeSampleInput('s'.repeat(2001))).toBe(false);
+
+      expect(isValidChallengeSampleOutput('s'.repeat(2000))).toBe(true);
+      expect(isValidChallengeSampleOutput('s'.repeat(2001))).toBe(false);
+    });
+  });
+
+  describe('solution validation (Stage 5-B)', () => {
+    it('validates language enum, visibility enum, author name, code, and note', () => {
+      expect(SOLUTION_LANGUAGES).toEqual([
+        'cpp',
+        'python',
+        'java',
+        'javascript',
+        'typescript',
+        'c',
+        'rust',
+        'go',
+        'other',
+      ]);
+      for (const lang of SOLUTION_LANGUAGES) {
+        expect(isSolutionLanguage(lang)).toBe(true);
+      }
+      expect(isSolutionLanguage('ruby')).toBe(false);
+      expect(isSolutionLanguage('CPP')).toBe(false);
+
+      expect(SOLUTION_VISIBILITIES).toEqual(['private', 'shared']);
+      expect(isSolutionVisibility('private')).toBe(true);
+      expect(isSolutionVisibility('shared')).toBe(true);
+      expect(isSolutionVisibility('public')).toBe(false);
+
+      expect(isValidSolutionAuthorName('Alice')).toBe(true);
+      expect(isValidSolutionAuthorName('   ')).toBe(false);
+      expect(isValidSolutionAuthorName('a'.repeat(81))).toBe(false);
+
+      expect(isValidSolutionCode('int main() {}')).toBe(true);
+      expect(isValidSolutionCode('')).toBe(false);
+      expect(isValidSolutionCode('   \n\t  ')).toBe(false);
+      expect(isValidSolutionCode('x'.repeat(50000))).toBe(true);
+      expect(isValidSolutionCode('x'.repeat(50001))).toBe(false);
+
+      expect(isValidSolutionNote('')).toBe(true);
+      expect(isValidSolutionNote('n'.repeat(2000))).toBe(true);
+      expect(isValidSolutionNote('n'.repeat(2001))).toBe(false);
     });
   });
 });

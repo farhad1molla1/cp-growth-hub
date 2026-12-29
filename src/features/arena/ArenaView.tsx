@@ -1,18 +1,53 @@
 import { Flag, Lock, Users } from 'lucide-react';
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { TeamChallengesView } from '../challenges/TeamChallengesView';
 import { IndividualPracticeView } from '../practice/IndividualPracticeView';
 import { TeamPracticeView } from '../practice/TeamPracticeView';
 
-type ArenaTab = 'individual' | 'team' | 'challenges';
+export type ArenaTab = 'individual' | 'team' | 'challenges';
+
+export interface ArenaViewProps {
+  initialTab?: ArenaTab;
+  initialChallengeId?: string;
+  onTargetConsumed?: () => void;
+  onWorkspaceOpenChange?: (open: boolean) => void;
+}
 
 const TAB_ORDER: readonly ArenaTab[] = ['individual', 'team', 'challenges'] as const;
 
-export function ArenaView() {
-  const [activeTab, setActiveTab] = useState<ArenaTab>('individual');
+export function ArenaView({
+  initialTab,
+  initialChallengeId,
+  onTargetConsumed,
+  onWorkspaceOpenChange,
+}: ArenaViewProps = {}) {
+  const [activeTab, setActiveTab] = useState<ArenaTab>(
+    initialTab ?? 'individual',
+  );
+  const [targetChallengeId, setTargetChallengeId] = useState<string | null>(
+    initialChallengeId ?? null,
+  );
   const individualTabRef = useRef<HTMLButtonElement | null>(null);
   const teamTabRef = useRef<HTMLButtonElement | null>(null);
   const challengesTabRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!initialTab && !initialChallengeId) return;
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+    if (initialChallengeId) {
+      setTargetChallengeId(initialChallengeId);
+      setActiveTab('challenges');
+    }
+    onTargetConsumed?.();
+  }, [initialTab, initialChallengeId, onTargetConsumed]);
+
+  useEffect(() => {
+    if (activeTab !== 'challenges') {
+      onWorkspaceOpenChange?.(false);
+    }
+  }, [activeTab, onWorkspaceOpenChange]);
 
   const selectAndFocusTab = (tab: ArenaTab) => {
     setActiveTab(tab);
@@ -152,7 +187,11 @@ export function ArenaView() {
         ) : activeTab === 'team' ? (
           <TeamPracticeView />
         ) : (
-          <TeamChallengesView />
+          <TeamChallengesView
+            initialSelectedId={targetChallengeId}
+            onInitialSelectedConsumed={() => setTargetChallengeId(null)}
+            onWorkspaceOpenChange={onWorkspaceOpenChange}
+          />
         )}
       </div>
     </div>

@@ -5,7 +5,7 @@ import { Button } from '../components/ui/Button';
 import { StatePanel } from '../components/ui/StatePanel';
 import { AccountView } from '../features/account/AccountView';
 import { TeamAdminView } from '../features/admin/TeamAdminView';
-import { ArenaView } from '../features/arena/ArenaView';
+import { ArenaView, type ArenaTab } from '../features/arena/ArenaView';
 import { AccessRestrictedView } from '../features/auth/AccessRestrictedView';
 import { AuthProvider, useAuth } from '../features/auth/AuthContext';
 import { SignInView } from '../features/auth/SignInView';
@@ -13,9 +13,29 @@ import { VerificationRequiredView } from '../features/auth/VerificationRequiredV
 import { PulseView } from '../features/pulse/PulseView';
 import type { AppRoute } from './navigation';
 
+interface ArenaTarget {
+  tab: ArenaTab;
+  challengeId?: string;
+}
+
 function AuthenticatedWorkspace() {
   const { status, access, errorMessage, signOut } = useAuth();
   const [activeRoute, setActiveRoute] = useState<AppRoute>('pulse');
+  const [arenaTarget, setArenaTarget] = useState<ArenaTarget | null>(null);
+  const [workspaceWide, setWorkspaceWide] = useState(false);
+
+  const handleOpenChallenge = (challengeId: string) => {
+    setArenaTarget({ tab: 'challenges', challengeId });
+    setActiveRoute('arena');
+  };
+
+  const handleSelectRoute = (route: AppRoute) => {
+    if (route !== 'arena') {
+      setArenaTarget(null);
+      setWorkspaceWide(false);
+    }
+    setActiveRoute(route);
+  };
 
   if (status === 'loading') {
     return (
@@ -93,14 +113,29 @@ function AuthenticatedWorkspace() {
   const renderView = () => {
     switch (activeRoute) {
       case 'pulse':
-        return <PulseView onNavigate={setActiveRoute} />;
+        return (
+          <PulseView
+            onNavigate={handleSelectRoute}
+            onOpenChallenge={handleOpenChallenge}
+          />
+        );
       case 'arena':
-        return <ArenaView />;
+        return (
+          <ArenaView
+            initialTab={arenaTarget?.tab}
+            initialChallengeId={arenaTarget?.challengeId}
+            onTargetConsumed={() => setArenaTarget(null)}
+            onWorkspaceOpenChange={setWorkspaceWide}
+          />
+        );
       case 'admin':
         return access.role === 'admin' ? (
           <TeamAdminView />
         ) : (
-          <PulseView onNavigate={setActiveRoute} />
+          <PulseView
+            onNavigate={handleSelectRoute}
+            onOpenChallenge={handleOpenChallenge}
+          />
         );
       case 'account':
         return <AccountView />;
@@ -110,8 +145,9 @@ function AuthenticatedWorkspace() {
   return (
     <AppShell
       activeRoute={activeRoute === 'admin' && access.role !== 'admin' ? 'pulse' : activeRoute}
-      onSelectRoute={setActiveRoute}
+      onSelectRoute={handleSelectRoute}
       userRole={access.role}
+      wide={activeRoute === 'arena' && workspaceWide}
     >
       {renderView()}
     </AppShell>

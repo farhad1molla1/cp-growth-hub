@@ -16,6 +16,7 @@ export interface AppShellProps {
   onSelectRoute: (route: AppRoute) => void;
   userRole?: 'admin' | 'member';
   headerAction?: ReactNode;
+  wide?: boolean;
   children: ReactNode;
 }
 
@@ -95,6 +96,7 @@ export function AppShell({
   onSelectRoute,
   userRole = 'member',
   headerAction,
+  wide = false,
   children,
 }: AppShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -222,8 +224,16 @@ export function AppShell({
 
       {/* Main workspace */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="border-b border-line-subtle bg-surface-1 px-4 py-5 sm:px-6 lg:px-8">
-          <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <header
+          className={`border-b border-line-subtle bg-surface-1 ${
+            wide ? 'px-4 py-4 sm:px-5 lg:px-6' : 'px-4 py-5 sm:px-6 lg:px-8'
+          }`}
+        >
+          <div
+            className={`mx-auto flex w-full flex-col gap-3 sm:flex-row sm:items-end sm:justify-between ${
+              wide ? 'max-w-none' : 'max-w-5xl'
+            }`}
+          >
             <div className="min-w-0">
               <h1 className="text-xl font-semibold tracking-tight text-content-primary">
                 {current.label}
@@ -238,7 +248,13 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main
+          className={`mx-auto w-full flex-1 ${
+            wide
+              ? 'max-w-none px-4 py-4 sm:px-5 lg:px-6'
+              : 'max-w-5xl px-4 py-6 sm:px-6 lg:px-8'
+          }`}
+        >
           {children}
         </main>
       </div>

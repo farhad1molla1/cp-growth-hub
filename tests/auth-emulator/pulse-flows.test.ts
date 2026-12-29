@@ -25,6 +25,11 @@ import {
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  completeChallenge,
+  createChallenge,
+  joinChallenge,
+} from '../../src/features/challenges/challengeService';
 import { createIndividualSession } from '../../src/features/practice/individualService';
 import { createTeamSession } from '../../src/features/practice/teamService';
 import { loadPulseOverview } from '../../src/features/pulse/pulseService';
@@ -225,5 +230,64 @@ describe('Milestone 6: Pulse privacy & overview (Emulators)', () => {
     await expect(
       loadPulseOverview(db, { uid: removedUid, teamId: TEAM_ID }),
     ).rejects.toThrow();
+  });
+
+  it('loads at most 2 active challenges with aggregate counts and excludes completed challenges', async () => {
+    const uid = await verifyUserInEmulator('pulse-chal@example.test');
+    await seedTeam(uid);
+    await seedTeamMember(uid, 'member', 'active');
+
+    // 0 active challenges
+    const empty = await loadPulseOverview(db, { uid, teamId: TEAM_ID });
+    expect(empty.activeChallenges.error).toBeNull();
+    expect(empty.activeChallenges.items).toEqual([]);
+
+    // 3 active + 1 completed -> Pulse returns at most 2 active with aggregate counts
+    const c1 = await createChallenge(db, {
+      teamId: TEAM_ID,
+      actorUid: uid,
+      title: 'Active One',
+      platform: 'codeforces',
+      note: 'First active',
+      difficulty: '1500',
+    });
+    await joinChallenge(db, TEAM_ID, c1.id, uid);
+    await createChallenge(db, {
+      teamId: TEAM_ID,
+      actorUid: uid,
+      title: 'Active Two',
+      platform: 'cses',
+      note: 'Second active',
+    });
+    await createChallenge(db, {
+      teamId: TEAM_ID,
+      actorUid: uid,
+      title: 'Active Three',
+      platform: 'leetcode',
+      note: 'Third active',
+    });
+    const done = await createChallenge(db, {
+      teamId: TEAM_ID,
+      actorUid: uid,
+      title: 'Done Challenge',
+      platform: 'atcoder',
+      note: 'Completed',
+    });
+    await completeChallenge(db, TEAM_ID, done.id, uid, 'Done');
+
+    const overview = await loadPulseOverview(db, { uid, teamId: TEAM_ID });
+    expect(overview.activeChallenges.error).toBeNull();
+    expect(overview.activeChallenges.items).toHaveLength(2);
+    expect(
+      overview.activeChallenges.items.every(
+        (item) => item.challenge.status === 'active',
+      ),
+    ).toBe(true);
+    const matchingC1 = overview.activeChallenges.items.find(
+      (i) => i.challenge.id === c1.id,
+    );
+    if (matchingC1) {
+      expect(matchingC1.counts?.interestedCount).toBe(1);
+    }
   });
 });
