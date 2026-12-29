@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { BrandMark } from '../../components/layout/BrandMark';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { useAuth } from './AuthContext';
@@ -35,58 +36,67 @@ export function SignInView() {
   const displayedError = localError ?? errorMessage;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
-      <div className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-6">
-        <div className="mb-6">
-          <h1 className="text-lg font-semibold tracking-tight text-slate-900">
-            CP Growth Hub
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Private team workspace. Sign in with your individual account.
-          </p>
+    <div className="flex min-h-screen items-center justify-center bg-app px-4 py-12 text-content-primary">
+      <div className="w-full max-w-sm space-y-6">
+        <div className="space-y-2">
+          <BrandMark subtitle="Private team workspace" />
         </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4" noValidate>
-          <Input
-            label="Email"
-            type="email"
-            autoComplete="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            disabled={submitting}
-            placeholder="name@example.com"
-          />
-
-          <Input
-            label="Password"
-            type="password"
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            disabled={submitting}
-          />
-
-          {displayedError ? (
-            <p role="alert" className="text-sm text-red-700">
-              {displayedError}
+        <div className="rounded-panel border border-line-subtle bg-surface-1 p-6">
+          <div className="mb-5">
+            <h1 className="text-base font-semibold tracking-tight text-content-primary">
+              Sign in
+            </h1>
+            <p className="mt-1 text-sm text-content-secondary">
+              Continue with your individual team account.
             </p>
-          ) : null}
+          </div>
 
-          <Button
-            type="submit"
-            variant="primary"
-            className="w-full"
-            disabled={submitting}
-          >
-            {submitting ? 'Signing in...' : 'Sign in'}
-          </Button>
-        </form>
+          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4" noValidate>
+            <Input
+              label="Email"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              disabled={submitting}
+              placeholder="name@example.com"
+            />
 
-        <p className="mt-5 border-t border-slate-200 pt-4 text-xs text-slate-500">
-          Access is by Admin-issued invitation only. Public registration is not enabled.
-        </p>
+            <Input
+              label="Password"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              disabled={submitting}
+            />
+
+            {displayedError ? (
+              <p
+                role="alert"
+                className="rounded-control border border-danger/30 bg-danger-subtle px-3 py-2 text-sm text-danger"
+              >
+                {displayedError}
+              </p>
+            ) : null}
+
+            <Button
+              type="submit"
+              variant="primary"
+              className="w-full"
+              disabled={submitting}
+            >
+              {submitting ? 'Signing in...' : 'Sign in'}
+            </Button>
+          </form>
+
+          <p className="mt-5 border-t border-line-subtle pt-4 text-xs leading-5 text-content-muted">
+            Access is by Admin-issued invitation only. Public registration is not enabled.
+          </p>
+        </div>
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BrandMark } from '../../components/layout/BrandMark';
 import { Button } from '../../components/ui/Button';
 import { StatePanel } from '../../components/ui/StatePanel';
 import { useAuth } from './AuthContext';
@@ -40,8 +41,10 @@ export function VerificationRequiredView({ email }: { email: string | null }) {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
-      <div className="w-full max-w-lg space-y-4">
+    <div className="flex min-h-screen items-center justify-center bg-app px-4 py-12 text-content-primary">
+      <div className="w-full max-w-lg space-y-5">
+        <BrandMark subtitle="Private team workspace" />
+
         <StatePanel
           kind="denied"
           title="Email verification required"
@@ -77,12 +80,18 @@ export function VerificationRequiredView({ email }: { email: string | null }) {
         />
 
         {notice ? (
-          <p role="status" className="text-sm text-teal-800">
+          <p
+            role="status"
+            className="rounded-control border border-success/30 bg-success-subtle px-3 py-2 text-sm text-success"
+          >
             {notice}
           </p>
         ) : null}
         {error ? (
-          <p role="alert" className="text-sm text-red-700">
+          <p
+            role="alert"
+            className="rounded-control border border-danger/30 bg-danger-subtle px-3 py-2 text-sm text-danger"
+          >
             {error}
           </p>
         ) : null}

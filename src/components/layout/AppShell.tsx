@@ -1,76 +1,175 @@
 import { Menu, X } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
-import { V01_NAV_ITEMS, getNavItem, type AppRoute } from '../../app/navigation';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  NAV_GROUP_LABELS,
+  NAV_GROUP_ORDER,
+  V01_NAV_ITEMS,
+  getNavItem,
+  type AppRoute,
+  type NavItem,
+} from '../../app/navigation';
+import { BrandMark } from './BrandMark';
 
 export interface AppShellProps {
   activeRoute: AppRoute;
   onSelectRoute: (route: AppRoute) => void;
+  userRole?: 'admin' | 'member';
+  headerAction?: ReactNode;
   children: ReactNode;
+}
+
+interface GroupedNavProps {
+  items: readonly NavItem[];
+  activeRoute: AppRoute;
+  onSelect: (route: AppRoute) => void;
+  mobile?: boolean;
+}
+
+function GroupedNav({
+  items,
+  activeRoute,
+  onSelect,
+  mobile = false,
+}: GroupedNavProps) {
+  return (
+    <div className="space-y-5">
+      {NAV_GROUP_ORDER.map((group) => {
+        const groupItems = items.filter((item) => item.group === group);
+        if (groupItems.length === 0) return null;
+
+        const headingId = `${mobile ? 'mobile' : 'desktop'}-nav-group-${group}`;
+
+        return (
+          <div key={group} role="group" aria-labelledby={headingId}>
+            <div
+              id={headingId}
+              className="mb-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-content-muted"
+            >
+              {NAV_GROUP_LABELS[group]}
+            </div>
+            <div className="space-y-0.5">
+              {groupItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = item.id === activeRoute;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={() => onSelect(item.id)}
+                    className={`relative flex w-full items-center gap-2.5 rounded-control px-2.5 text-left text-sm font-medium transition-colors ${
+                      mobile ? 'min-h-[40px] py-2' : 'h-9'
+                    } ${
+                      isActive
+                        ? 'bg-accent-subtle/60 text-content-primary ring-1 ring-inset ring-accent/25'
+                        : 'text-content-secondary hover:bg-surface-2 hover:text-content-primary'
+                    }`}
+                  >
+                    {isActive ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-accent"
+                      />
+                    ) : null}
+                    <Icon
+                      className={`h-4 w-4 shrink-0 ${
+                        isActive ? 'text-accent' : 'text-content-muted'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 export function AppShell({
   activeRoute,
   onSelectRoute,
+  userRole = 'member',
+  headerAction,
   children,
 }: AppShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const current = getNavItem(activeRoute);
+
+  const visibleItems = V01_NAV_ITEMS.filter(
+    (item) => !item.adminOnly || userRole === 'admin',
+  );
 
   const handleSelect = (route: AppRoute) => {
     onSelectRoute(route);
     setMobileMenuOpen(false);
   };
 
+  // Allow keyboard dismissal of mobile navigation drawer via Escape.
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMobileMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileMenuOpen]);
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 lg:flex">
+    <div className="min-h-screen bg-app text-content-primary lg:flex">
       {/* Desktop sidebar */}
-      <aside className="hidden lg:flex lg:w-60 lg:shrink-0 lg:flex-col lg:border-r lg:border-slate-200 lg:bg-white">
-        <div className="flex h-14 items-center border-b border-slate-200 px-5">
-          <span className="text-sm font-semibold tracking-tight text-slate-900">
-            CP Growth Hub
-          </span>
+      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-60 lg:shrink-0 lg:flex-col lg:border-r lg:border-line-subtle lg:bg-sidebar">
+        <div className="flex h-14 shrink-0 items-center border-b border-line-subtle px-4">
+          <BrandMark />
         </div>
 
-        <nav aria-label="Primary navigation" className="flex-1 space-y-1 p-3">
-          {V01_NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isActive = item.id === activeRoute;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-current={isActive ? 'page' : undefined}
-                onClick={() => handleSelect(item.id)}
-                className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors ${
-                  isActive
-                    ? 'bg-teal-50 text-teal-800'
-                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
-                }`}
-              >
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+        <nav
+          aria-label="Primary navigation"
+          className="flex-1 overflow-y-auto px-3 py-4"
+        >
+          <GroupedNav
+            items={visibleItems}
+            activeRoute={activeRoute}
+            onSelect={handleSelect}
+          />
         </nav>
 
-        <div className="border-t border-slate-200 px-5 py-3 text-xs text-slate-500">
-          Private Team Core (v0.1 scaffold)
+        <div className="shrink-0 border-t border-line-subtle px-4 py-3">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="truncate font-medium text-content-secondary">
+              CP Growth Hub
+            </span>
+            <span className="shrink-0 rounded-control border border-line-subtle bg-surface-1 px-1.5 py-0.5 font-mono text-[11px] leading-4 text-content-muted">
+              v0.1
+            </span>
+          </div>
         </div>
       </aside>
 
       {/* Mobile top bar */}
-      <div className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4 lg:hidden">
-        <span className="text-sm font-semibold tracking-tight text-slate-900">
-          CP Growth Hub
-        </span>
+      <div className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line-subtle bg-sidebar px-4 lg:hidden">
+        <BrandMark />
         <button
+          ref={menuButtonRef}
           type="button"
-          aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          aria-label={
+            mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'
+          }
           aria-expanded={mobileMenuOpen}
           aria-controls="mobile-nav"
           onClick={() => setMobileMenuOpen((open) => !open)}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 text-slate-700 hover:bg-slate-100"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-control border border-line-subtle bg-surface-1 text-content-primary transition-colors hover:bg-surface-2"
         >
           {mobileMenuOpen ? (
             <X className="h-4 w-4" aria-hidden="true" />
@@ -80,45 +179,56 @@ export function AppShell({
         </button>
       </div>
 
-      {/* Mobile nav drawer */}
+      {/* Mobile nav drawer + outside-click backdrop */}
       {mobileMenuOpen ? (
-        <nav
-          id="mobile-nav"
-          aria-label="Mobile navigation"
-          className="border-b border-slate-200 bg-white p-3 lg:hidden"
-        >
-          <div className="space-y-1">
-            {V01_NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const isActive = item.id === activeRoute;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-current={isActive ? 'page' : undefined}
-                  onClick={() => handleSelect(item.id)}
-                  className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors ${
-                    isActive
-                      ? 'bg-teal-50 text-teal-800'
-                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
-                >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </nav>
+        <>
+          <div
+            aria-hidden="true"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              menuButtonRef.current?.focus();
+            }}
+            className="fixed inset-0 z-20 bg-black/60 lg:hidden"
+          />
+          <nav
+            id="mobile-nav"
+            aria-label="Mobile navigation"
+            className="fixed inset-x-0 top-14 z-30 max-h-[calc(100vh-3.5rem)] overflow-y-auto border-b border-line-subtle bg-sidebar px-3 py-4 lg:hidden"
+          >
+            <GroupedNav
+              items={visibleItems}
+              activeRoute={activeRoute}
+              onSelect={handleSelect}
+              mobile
+            />
+            <div className="mt-4 flex items-center justify-between border-t border-line-subtle px-2.5 pt-3 text-xs">
+              <span className="font-medium text-content-secondary">
+                CP Growth Hub
+              </span>
+              <span className="rounded-control border border-line-subtle bg-surface-1 px-1.5 py-0.5 font-mono text-[11px] leading-4 text-content-muted">
+                v0.1
+              </span>
+            </div>
+          </nav>
+        </>
       ) : null}
 
       {/* Main workspace */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="border-b border-slate-200 bg-white px-4 py-5 sm:px-6 lg:px-8">
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            {current.label}
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">{current.description}</p>
+        <header className="border-b border-line-subtle bg-app px-4 py-5 sm:px-6 lg:px-8">
+          <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="min-w-0">
+              <h1 className="text-xl font-semibold tracking-tight text-content-primary">
+                {current.label}
+              </h1>
+              <p className="mt-1 text-sm text-content-secondary">
+                {current.description}
+              </p>
+            </div>
+            {headerAction ? (
+              <div className="shrink-0">{headerAction}</div>
+            ) : null}
+          </div>
         </header>
 
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 lg:px-8">

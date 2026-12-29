@@ -8,12 +8,28 @@ import {
 
 export type AppRoute = 'pulse' | 'arena' | 'admin' | 'account';
 
+export type NavGroup = 'workspace' | 'management' | 'account';
+
 export interface NavItem {
   id: AppRoute;
   label: string;
   description: string;
   icon: LucideIcon;
+  group: NavGroup;
+  adminOnly?: boolean;
 }
+
+export const NAV_GROUP_LABELS: Record<NavGroup, string> = {
+  workspace: 'Workspace',
+  management: 'Management',
+  account: 'Account',
+};
+
+export const NAV_GROUP_ORDER: readonly NavGroup[] = [
+  'workspace',
+  'management',
+  'account',
+] as const;
 
 /**
  * Approved v0.1 functional navigation inventory (H1 §8).
@@ -25,24 +41,29 @@ export const V01_NAV_ITEMS: readonly NavItem[] = [
     label: 'Pulse',
     description: 'Team overview and permitted status updates.',
     icon: LayoutDashboard,
+    group: 'workspace',
   },
   {
     id: 'arena',
     label: 'Arena',
     description: 'Individual Practice (private) and Team Practice (shared).',
     icon: Swords,
+    group: 'workspace',
   },
   {
     id: 'admin',
     label: 'Team Admin',
     description: 'Team settings, membership, and member-only invitations.',
     icon: ShieldCheck,
+    group: 'management',
+    adminOnly: true,
   },
   {
     id: 'account',
     label: 'Account',
     description: 'Authentication entry, profile basics, and session controls.',
     icon: UserCircle2,
+    group: 'account',
   },
 ] as const;
 

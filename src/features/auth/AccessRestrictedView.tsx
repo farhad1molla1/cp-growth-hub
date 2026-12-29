@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { BrandMark } from '../../components/layout/BrandMark';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { StatePanel } from '../../components/ui/StatePanel';
@@ -63,8 +64,10 @@ export function AccessRestrictedView({
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
-      <div className="w-full max-w-lg space-y-4">
+    <div className="flex min-h-screen items-center justify-center bg-app px-4 py-12 text-content-primary">
+      <div className="w-full max-w-lg space-y-5">
+        <BrandMark subtitle="Private team workspace" />
+
         <StatePanel
           kind="denied"
           title={isRemoved ? 'Team membership revoked' : 'Team invitation required'}
@@ -81,11 +84,11 @@ export function AccessRestrictedView({
         />
 
         {!isRemoved ? (
-          <section className="rounded-lg border border-slate-200 bg-white p-6">
-            <h2 className="text-sm font-semibold text-slate-900">
+          <section className="rounded-panel border border-line-subtle bg-surface-1 p-6">
+            <h2 className="text-sm font-semibold text-content-primary">
               Accept team invitation
             </h2>
-            <p className="mt-1 text-xs text-slate-600">
+            <p className="mt-1 text-xs leading-5 text-content-secondary">
               Invitations are single-use, expire automatically, and bind strictly to your verified email address.
             </p>
 
@@ -106,7 +109,10 @@ export function AccessRestrictedView({
               />
 
               {error ? (
-                <p role="alert" className="text-sm text-red-700">
+                <p
+                  role="alert"
+                  className="rounded-control border border-danger/30 bg-danger-subtle px-3 py-2 text-sm text-danger"
+                >
                   {error}
                 </p>
               ) : null}

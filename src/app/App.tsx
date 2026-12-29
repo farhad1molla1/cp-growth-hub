@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { AppShell } from '../components/layout/AppShell';
+import { BrandMark } from '../components/layout/BrandMark';
+import { Button } from '../components/ui/Button';
 import { StatePanel } from '../components/ui/StatePanel';
 import { AccountView } from '../features/account/AccountView';
 import { TeamAdminView } from '../features/admin/TeamAdminView';
@@ -17,8 +19,9 @@ function AuthenticatedWorkspace() {
 
   if (status === 'loading') {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-        <div className="w-full max-w-md">
+      <div className="flex min-h-screen items-center justify-center bg-app px-4 py-12 text-content-primary">
+        <div className="w-full max-w-md space-y-5">
+          <BrandMark subtitle="Private team workspace" />
           <StatePanel
             kind="loading"
             title="Checking session"
@@ -31,8 +34,9 @@ function AuthenticatedWorkspace() {
 
   if (status === 'config-error') {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-        <div className="w-full max-w-lg">
+      <div className="flex min-h-screen items-center justify-center bg-app px-4 py-12 text-content-primary">
+        <div className="w-full max-w-lg space-y-5">
+          <BrandMark subtitle="Private team workspace" />
           <StatePanel
             kind="error"
             title="Firebase client not configured"
@@ -48,8 +52,9 @@ function AuthenticatedWorkspace() {
 
   if (status === 'error') {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-        <div className="w-full max-w-lg">
+      <div className="flex min-h-screen items-center justify-center bg-app px-4 py-12 text-content-primary">
+        <div className="w-full max-w-lg space-y-5">
+          <BrandMark subtitle="Private team workspace" />
           <StatePanel
             kind="error"
             title="Unable to verify access"
@@ -57,13 +62,13 @@ function AuthenticatedWorkspace() {
               errorMessage ?? 'An unexpected error occurred while checking access.'
             }
             action={
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => void signOut()}
-                className="text-sm font-medium text-teal-800 underline"
               >
                 Sign out
-              </button>
+              </Button>
             }
           />
         </div>
@@ -92,14 +97,22 @@ function AuthenticatedWorkspace() {
       case 'arena':
         return <ArenaView />;
       case 'admin':
-        return <TeamAdminView />;
+        return access.role === 'admin' ? (
+          <TeamAdminView />
+        ) : (
+          <PulseView onNavigate={setActiveRoute} />
+        );
       case 'account':
         return <AccountView />;
     }
   };
 
   return (
-    <AppShell activeRoute={activeRoute} onSelectRoute={setActiveRoute}>
+    <AppShell
+      activeRoute={activeRoute === 'admin' && access.role !== 'admin' ? 'pulse' : activeRoute}
+      onSelectRoute={setActiveRoute}
+      userRole={access.role}
+    >
       {renderView()}
     </AppShell>
   );
