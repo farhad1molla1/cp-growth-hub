@@ -23,10 +23,17 @@ const STATE_ICON = {
 } as const;
 
 const STATE_ACCENT = {
-  loading: 'text-teal-700 animate-spin',
-  empty: 'text-slate-500',
-  error: 'text-red-700',
-  denied: 'text-amber-700',
+  loading: 'text-accent animate-spin',
+  empty: 'text-content-muted',
+  error: 'text-danger',
+  denied: 'text-warning',
+} as const;
+
+const STATE_BORDER = {
+  loading: 'border-line-subtle',
+  empty: 'border-line-subtle',
+  error: 'border-danger/30',
+  denied: 'border-warning/30',
 } as const;
 
 /**
@@ -40,13 +47,15 @@ export function StatePanel({ kind, title, description, action }: StatePanelProps
     <section
       role={kind === 'error' ? 'alert' : 'status'}
       aria-live={kind === 'loading' ? 'polite' : undefined}
-      className="flex flex-col items-start gap-3 rounded-lg border border-slate-200 bg-white p-6"
+      className={`flex flex-col items-start gap-3 rounded-card border bg-surface-1 p-5 sm:p-6 ${STATE_BORDER[kind]}`}
     >
       <div className="flex items-center gap-2.5">
         <Icon className={`h-5 w-5 shrink-0 ${STATE_ACCENT[kind]}`} aria-hidden="true" />
-        <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
+        <h2 className="text-sm font-semibold text-content-primary">{title}</h2>
       </div>
-      <p className="max-w-2xl text-sm leading-relaxed text-slate-600">{description}</p>
+      <p className="max-w-2xl text-sm leading-relaxed text-content-secondary">
+        {description}
+      </p>
       {action ? <div className="pt-1">{action}</div> : null}
     </section>
   );

@@ -11,36 +11,39 @@ export function Input({
   hint,
   error,
   id,
+  name,
   className = '',
   ...props
 }: InputProps) {
   const generatedId = useId();
   const inputId = id ?? generatedId;
+  const inputName = name ?? inputId;
   const descriptionId = hint || error ? `${inputId}-desc` : undefined;
 
   return (
     <div className="space-y-1.5">
       <label
         htmlFor={inputId}
-        className="block text-sm font-medium text-slate-800"
+        className="block text-xs font-medium text-content-secondary"
       >
         {label}
       </label>
       <input
         id={inputId}
+        name={inputName}
         aria-invalid={Boolean(error)}
         aria-describedby={descriptionId}
-        className={`block w-full rounded-md border bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 ${
-          error ? 'border-red-600' : 'border-slate-300'
+        className={`block h-9 w-full rounded-control border bg-surface-2 px-3 text-sm text-content-primary placeholder:text-content-muted transition-colors hover:border-line-strong focus:border-accent disabled:cursor-not-allowed disabled:bg-surface-1 disabled:text-content-muted disabled:opacity-70 ${
+          error ? 'border-danger/70 focus:border-danger' : 'border-line-subtle'
         } ${className}`}
         {...props}
       />
       {error ? (
-        <p id={descriptionId} role="alert" className="text-xs text-red-700">
+        <p id={descriptionId} role="alert" className="text-xs text-danger">
           {error}
         </p>
       ) : hint ? (
-        <p id={descriptionId} className="text-xs text-slate-500">
+        <p id={descriptionId} className="text-xs text-content-muted">
           {hint}
         </p>
       ) : null}

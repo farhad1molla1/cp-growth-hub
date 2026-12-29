@@ -10,18 +10,18 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-teal-700 text-white hover:bg-teal-800 border border-teal-700 disabled:bg-teal-700/50',
+    'bg-accent text-accent-contrast border border-accent hover:bg-accent-hover hover:border-accent-hover active:opacity-90 disabled:opacity-50',
   secondary:
-    'bg-white text-slate-900 hover:bg-slate-50 border border-slate-300 disabled:text-slate-400',
+    'bg-surface-2 text-content-primary border border-line-strong hover:bg-surface-3 active:bg-surface-1 disabled:text-content-muted disabled:opacity-60',
   ghost:
-    'bg-transparent text-slate-700 hover:bg-slate-100 border border-transparent disabled:text-slate-400',
+    'bg-transparent text-content-secondary border border-transparent hover:bg-surface-2 hover:text-content-primary active:bg-surface-3 disabled:text-content-muted disabled:opacity-50',
   danger:
-    'bg-red-700 text-white hover:bg-red-800 border border-red-700 disabled:bg-red-700/50',
+    'bg-danger-subtle text-danger border border-danger/40 hover:bg-danger/20 hover:border-danger/60 active:opacity-90 disabled:opacity-50',
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  sm: 'px-3 py-1.5 text-sm',
-  md: 'px-4 py-2 text-sm',
+  sm: 'h-8 px-3 text-xs',
+  md: 'h-9 px-4 text-sm',
 };
 
 export function Button({
@@ -34,7 +34,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={`inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors disabled:cursor-not-allowed ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-control font-medium transition-colors disabled:cursor-not-allowed ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...props}
     />
   );

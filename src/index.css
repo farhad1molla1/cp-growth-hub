@@ -2,12 +2,72 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  color-scheme: dark;
+
+  /* Space-separated RGB channels enable Tailwind v3 opacity modifiers (e.g. bg-accent-subtle/60). */
+  /* Core surfaces */
+  --app-bg: 11 15 20;          /* #0b0f14 */
+  --sidebar-bg: 14 20 27;      /* #0e141b */
+  --surface-1: 20 28 37;       /* #141c25 */
+  --surface-2: 26 37 48;       /* #1a2530 */
+  --surface-3: 32 43 54;       /* #202b36 */
+
+  /* Borders */
+  --border-subtle: 41 53 65;   /* #293541 */
+  --border-strong: 58 72 86;   /* #3a4856 */
+
+  /* Typography hierarchy (--text-muted adjusted from #738293 to #7E8D9E for >=4.5:1 AA on surface-1) */
+  --text-primary: 232 238 244; /* #e8eef4 */
+  --text-secondary: 154 168 182; /* #9aa8b6 */
+  --text-muted: 126 141 158;   /* #7e8d9e */
+
+  /* Primary accent (restrained emerald/teal) */
+  --accent-primary: 52 211 160;   /* #34d3a0 */
+  --accent-hover: 82 224 179;     /* #52e0b3 */
+  --accent-subtle: 22 60 55;      /* #163c37 */
+  --accent-contrast: 7 32 25;     /* #072019 */
+
+  /* Semantic states */
+  --info: 96 165 250;          /* #60a5fa */
+  --info-subtle: 21 40 61;     /* #15283d */
+  --success: 52 211 153;       /* #34d399 */
+  --success-subtle: 20 50 41;  /* #143229 */
+  --warning: 251 191 36;       /* #fbbf24 */
+  --warning-subtle: 51 39 17;  /* #332711 */
+  --danger: 248 113 113;       /* #f87171 */
+  --danger-subtle: 53 27 30;   /* #351b1e */
+
+  /* Focus ring */
+  --focus-ring: 52 211 160;    /* #34d3a0 */
+}
+
 @layer base {
+  /* Intentional system-font fallback: no external font requests in v0.1. */
   html {
+    background-color: rgb(var(--app-bg));
+    color: rgb(var(--text-primary));
     font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   }
 
+  body {
+    background-color: rgb(var(--app-bg));
+    color: rgb(var(--text-primary));
+  }
+
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-teal-700;
+    outline: 2px solid rgb(var(--focus-ring));
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
