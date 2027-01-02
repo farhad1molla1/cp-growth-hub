@@ -1,16 +1,87 @@
 import { CheckCircle2, KeyRound, LogOut, Palette, Shield, UserCircle2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ThemeSelector } from '../../components/theme/ThemeToggle';
 import { Button } from '../../components/ui/Button';
+import { Input } from '../../components/ui/Input';
 import { StatePanel } from '../../components/ui/StatePanel';
 import { StatusBadge } from '../../components/ui/StatusBadge';
+import { getFirebaseClient } from '../../lib/firebase/client';
 import { useAuth } from '../auth/AuthContext';
+import {
+  DISPLAY_NAME_MAX,
+  getUserDisplayName,
+  saveUserDisplayName,
+  validateDisplayName,
+} from './profileService';
 
 export function AccountView() {
   const { access, signOut, requestPasswordReset } = useAuth();
+  const [displayName, setDisplayName] = useState('');
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileNotice, setProfileNotice] = useState<string | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const [resetBusy, setResetBusy] = useState(false);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
   const [resetError, setResetError] = useState<string | null>(null);
+
+  const uid = access.state === 'active-member' ? access.uid : null;
+  const email = access.state === 'active-member' ? access.email : null;
+
+  useEffect(() => {
+    let active = true;
+    setProfileNotice(null);
+    setProfileError(null);
+    if (!uid) {
+      setDisplayName('');
+      return;
+    }
+    setProfileLoading(true);
+    void getUserDisplayName(getFirebaseClient().db, uid)
+      .then((name) => {
+        if (active) setDisplayName(name);
+      })
+      .catch(() => {
+        if (active) setProfileError('Unable to load display name.');
+      })
+      .finally(() => {
+        if (active) setProfileLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [uid]);
+
+  const handleSaveDisplayName = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!uid || profileSaving) return;
+    setProfileNotice(null);
+    setProfileError(null);
+    const validationError = validateDisplayName(displayName);
+    if (validationError !== null) {
+      setProfileError(validationError);
+      return;
+    }
+    setProfileSaving(true);
+    try {
+      const saved = await saveUserDisplayName(
+        getFirebaseClient().db,
+        uid,
+        email,
+        displayName,
+      );
+      setDisplayName(saved);
+      setProfileNotice('Display name updated.');
+    } catch (error) {
+      setProfileError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to update display name.',
+      );
+    } finally {
+      setProfileSaving(false);
+    }
+  };
 
   if (access.state !== 'active-member') {
     return (
@@ -77,6 +148,43 @@ export function AccountView() {
             </dd>
           </div>
         </dl>
+
+        <form
+          onSubmit={(e) => void handleSaveDisplayName(e)}
+          className="mt-5 border-t border-line-subtle pt-4"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <Input
+              id="account-display-name"
+              label="Display name"
+              placeholder={profileLoading ? 'Loading...' : 'Your display name'}
+              maxLength={DISPLAY_NAME_MAX}
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              disabled={profileLoading || profileSaving}
+              className="flex-1"
+            />
+            <Button
+              type="submit"
+              variant="secondary"
+              size="sm"
+              disabled={profileLoading || profileSaving}
+              className="self-start sm:self-end sm:min-h-[38px]"
+            >
+              {profileSaving ? 'Saving...' : 'Save name'}
+            </Button>
+          </div>
+          {profileNotice ? (
+            <p role="status" className="mt-2 text-xs font-medium text-success">
+              {profileNotice}
+            </p>
+          ) : null}
+          {profileError ? (
+            <p role="alert" className="mt-2 text-xs font-medium text-danger">
+              {profileError}
+            </p>
+          ) : null}
+        </form>
       </section>
 
       {/* Appearance */}

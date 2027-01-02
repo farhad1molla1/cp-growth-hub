@@ -38,10 +38,12 @@ import {
   revokeInvitation,
 } from '../../src/features/invitations/service';
 
-const PROJECT_ID = 'demo-cp-growth-hub';
-const AUTH_EMULATOR_URL = 'http://127.0.0.1:9099';
-const FIRESTORE_HOST = '127.0.0.1';
-const FIRESTORE_PORT = 8080;
+import { resolveIsolatedAuthEmulatorConfig } from './authEmulatorEnv';
+const _emu = resolveIsolatedAuthEmulatorConfig();
+const PROJECT_ID = _emu.projectId;
+const AUTH_EMULATOR_URL = _emu.authEmulatorUrl;
+const FIRESTORE_HOST = _emu.firestoreHost;
+const FIRESTORE_PORT = _emu.firestorePort;
 const TEAM_ID = 'team-onboarding';
 const TEST_PASSWORD = 'TestPassword-123!';
 
@@ -374,5 +376,61 @@ describe('Batch 1: Invite-gated onboarding & password reset flows', () => {
     await sendPasswordResetEmail(auth, email);
     const oobCode = await getLatestOobCode(email, 'PASSWORD_RESET');
     expect(oobCode.length).toBeGreaterThan(5);
+  });
+
+  it('rejects acceptance with stale ID token after external verification, then succeeds after reload + getIdToken(true)', async () => {
+    const { adminUid } = await seedTeamAndAdmin();
+    const inviteeEmail = 'stale-token@example.test';
+    const issued = await issueMemberInvitation(db, {
+      teamId: TEAM_ID,
+      adminUid,
+      email: inviteeEmail,
+      expiresInDays: 7,
+    });
+    await signOut(auth);
+
+    const cred = await createUserWithEmailAndPassword(
+      auth,
+      inviteeEmail,
+      TEST_PASSWORD,
+    );
+    await sendEmailVerification(cred.user);
+    const verifyCode = await getLatestOobCode(inviteeEmail, 'VERIFY_EMAIL');
+
+    // Before verification: reload + force token refresh still reports unverified.
+    await reload(cred.user);
+    await cred.user.getIdToken(true);
+    expect(auth.currentUser?.emailVerified).toBe(false);
+    await expect(
+      acceptInvitation(db, {
+        inviteId: issued.inviteId,
+        uid: cred.user.uid,
+        email: cred.user.email,
+        emailVerified: Boolean(auth.currentUser?.emailVerified),
+      }),
+    ).rejects.toThrow(/verified/i);
+
+    // Simulate verifying via email link without refreshing the cached JWT yet.
+    await applyActionCode(auth, verifyCode);
+    await expect(
+      acceptInvitation(db, {
+        inviteId: issued.inviteId,
+        uid: cred.user.uid,
+        email: cred.user.email,
+        emailVerified: true,
+      }),
+    ).rejects.toThrow();
+
+    // After reload + forced ID token refresh (same sequence as acceptTeamInvitation), acceptance succeeds.
+    await reload(cred.user);
+    await cred.user.getIdToken(true);
+    expect(auth.currentUser?.emailVerified).toBe(true);
+    const accepted = await acceptInvitation(db, {
+      inviteId: issued.inviteId,
+      uid: cred.user.uid,
+      email: auth.currentUser?.email ?? null,
+      emailVerified: Boolean(auth.currentUser?.emailVerified),
+    });
+    expect(accepted).toEqual({ teamId: TEAM_ID, role: 'member' });
   });
 });

@@ -1,0 +1,130 @@
+[
+  {
+    "id": "m0-io-types-flow",
+    "milestoneId": "M0",
+    "title": "C++ I/O, Types, Conditions & Loops",
+    "summary": "Write clean C++ programs using standard input/output, integer/floating types, operators, branches, and loops.",
+    "prerequisiteTopicIds": [],
+    "order": 0
+  },
+  {
+    "id": "m0-functions-debug-overflow",
+    "milestoneId": "M0",
+    "title": "Functions, Debugging & Integer Overflow",
+    "summary": "Structure code with helper functions, trace edge cases systematically, and prevent 32-bit integer overflow with long long.",
+    "prerequisiteTopicIds": ["m0-io-types-flow"],
+    "order": 1
+  },
+  {
+    "id": "m1-simulation-implementation",
+    "milestoneId": "M1",
+    "title": "Direct Simulation & Loop Invariants",
+    "summary": "Translate problem rules accurately into loops and single-pass array/string scans without off-by-one bugs.",
+    "prerequisiteTopicIds": ["m0-functions-debug-overflow"],
+    "order": 2
+  },
+  {
+    "id": "m1-arrays-strings-scans",
+    "milestoneId": "M1",
+    "title": "Array & String Traversal Fluency",
+    "summary": "Use vectors, running counters, and basic arithmetic formulas to solve introductory sequence tasks reliably.",
+    "prerequisiteTopicIds": ["m1-simulation-implementation"],
+    "order": 3
+  },
+  {
+    "id": "m2-complexity-math-patterns",
+    "milestoneId": "M2",
+    "title": "Time Complexity & Mathematical Patterns",
+    "summary": "Estimate Big-O complexity from constraints and derive closed-form parity or coordinate observations.",
+    "prerequisiteTopicIds": ["m1-arrays-strings-scans"],
+    "order": 4
+  },
+  {
+    "id": "m2-divisibility-gcd-primes",
+    "milestoneId": "M2",
+    "title": "GCD, LCM & Trial-Division Primality",
+    "summary": "Apply the Euclidean algorithm for GCD/LCM (avoiding overflow) and O(sqrt(n)) prime checking.",
+    "prerequisiteTopicIds": ["m2-complexity-math-patterns"],
+    "order": 5
+  },
+  {
+    "id": "m3-prefix-sums-subarrays",
+    "milestoneId": "M3",
+    "title": "Prefix Sums & Subarray Reasoning",
+    "summary": "Answer static range sum queries in O(1) and reason about contiguous subarrays before introducing Kadane's algorithm.",
+    "prerequisiteTopicIds": ["m2-complexity-math-patterns"],
+    "order": 6
+  },
+  {
+    "id": "m3-two-pointers-kadane",
+    "milestoneId": "M3",
+    "title": "Two Pointers & Kadane's Algorithm",
+    "summary": "Use two pointers on sorted arrays or positive-element sliding windows, and apply Kadane's algorithm for maximum subarray sum.",
+    "prerequisiteTopicIds": ["m3-prefix-sums-subarrays"],
+    "order": 7
+  },
+  {
+    "id": "m4-recursion-complete-search",
+    "milestoneId": "M4",
+    "title": "Recursion, Subsets & Permutations",
+    "summary": "Explore search spaces cleanly using recursion, subset partitioning, and duplicate-safe permutation generation.",
+    "prerequisiteTopicIds": ["m3-two-pointers-kadane"],
+    "order": 8
+  },
+  {
+    "id": "m4-greedy-binary-search",
+    "milestoneId": "M4",
+    "title": "Greedy Pairing & Binary Search on Answer",
+    "summary": "Justify sorting-based greedy decisions and convert monotonic feasibility checks into binary search on the answer.",
+    "prerequisiteTopicIds": ["m4-recursion-complete-search"],
+    "order": 9
+  },
+  {
+    "id": "m5-sets-maps-multisets",
+    "milestoneId": "M5",
+    "title": "Sets, Maps & Ordered Multisets",
+    "summary": "Use std::set, std::map, and std::multiset with lower_bound/upper_bound for uniqueness and ordered lookup queries.",
+    "prerequisiteTopicIds": ["m1-arrays-strings-scans", "m3-prefix-sums-subarrays"],
+    "order": 10
+  },
+  {
+    "id": "m5-stacks-queues",
+    "milestoneId": "M5",
+    "title": "Monotonic Stack & Queue Simulation",
+    "summary": "Solve nearest-smaller queries in linear time with a monotonic stack and simulate cyclic removals with a queue.",
+    "prerequisiteTopicIds": ["m5-sets-maps-multisets"],
+    "order": 11
+  },
+  {
+    "id": "m6-graph-traversal-bfs-dfs",
+    "milestoneId": "M6",
+    "title": "Grid DFS, Connected Components & BFS",
+    "summary": "Model grids and adjacency lists, count components with DFS, find shortest unweighted paths with BFS, and check bipartiteness.",
+    "prerequisiteTopicIds": ["m5-stacks-queues"],
+    "order": 12
+  },
+  {
+    "id": "m6-trees-subtrees",
+    "milestoneId": "M6",
+    "title": "Rooted Tree Traversal & Subtree Aggregation",
+    "summary": "Traverse rooted trees via DFS without revisiting parents and aggregate subtree sizes bottom-up.",
+    "prerequisiteTopicIds": ["m6-graph-traversal-bfs-dfs"],
+    "order": 13
+  },
+  {
+    "id": "m7-dp-foundations-1d",
+    "milestoneId": "M7",
+    "title": "1D DP States & Coin Transitions",
+    "summary": "Define clear state meaning, base cases, and transition order for counting and minimization dynamic programming.",
+    "prerequisiteTopicIds": ["m4-recursion-complete-search"],
+    "order": 14
+  },
+  {
+    "id": "m7-dp-grid-knapsack",
+    "milestoneId": "M7",
+    "title": "Grid DP & 0/1 Knapsack",
+    "summary": "Count constrained paths in 2D grids and optimize value under a capacity limit with 0/1 knapsack.",
+    "prerequisiteTopicIds": ["m7-dp-foundations-1d"],
+    "order": 15
+  }
+]

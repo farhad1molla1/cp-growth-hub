@@ -41,10 +41,12 @@ import {
   updateIndividualSession,
 } from '../../src/features/practice/individualService';
 
-const PROJECT_ID = 'demo-cp-growth-hub';
-const AUTH_EMULATOR_URL = 'http://127.0.0.1:9099';
-const FIRESTORE_HOST = '127.0.0.1';
-const FIRESTORE_PORT = 8080;
+import { resolveIsolatedAuthEmulatorConfig } from './authEmulatorEnv';
+const _emu = resolveIsolatedAuthEmulatorConfig();
+const PROJECT_ID = _emu.projectId;
+const AUTH_EMULATOR_URL = _emu.authEmulatorUrl;
+const FIRESTORE_HOST = _emu.firestoreHost;
+const FIRESTORE_PORT = _emu.firestorePort;
 const TEAM_ID = 'team-alpha';
 const TEST_PASSWORD = 'TestPassword-123!';
 

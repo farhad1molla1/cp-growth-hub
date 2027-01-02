@@ -1,12 +1,13 @@
 import type { LucideIcon } from 'lucide-react';
 import {
+  GraduationCap,
   LayoutDashboard,
   ShieldCheck,
   Swords,
   UserCircle2,
 } from 'lucide-react';
 
-export type AppRoute = 'pulse' | 'arena' | 'admin' | 'account';
+export type AppRoute = 'pulse' | 'arena' | 'academia' | 'admin' | 'account';
 
 export type NavGroup = 'workspace' | 'management' | 'account';
 
@@ -48,6 +49,13 @@ export const V01_NAV_ITEMS: readonly NavItem[] = [
     label: 'Arena',
     description: 'Individual Practice, Team Practice, and Team Challenges.',
     icon: Swords,
+    group: 'workspace',
+  },
+  {
+    id: 'academia',
+    label: 'Academia',
+    description: 'Structured M0–M7 learning path, mastery, mistakes, and revision.',
+    icon: GraduationCap,
     group: 'workspace',
   },
   {

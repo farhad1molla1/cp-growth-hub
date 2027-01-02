@@ -109,6 +109,14 @@ rules_version = '2';
 //   - joinedAt: timestamp (required, immutable, == request.time on create)
 //   - updatedAt: timestamp (required, == request.time)
 //
+// Subcollection: teams/{teamId}/sessions/{sessionId}/messages/{messageId} (TEAM — v0.2.2)
+//   - teamId: string (required, immutable, == teamId)
+//   - sessionId: string (required, immutable, == sessionId)
+//   - authorUid: string (required, immutable, == request.auth.uid on create, 1-128 chars)
+//   - body: string (required, non-blank, 1-1000 chars)
+//   - createdAt: timestamp (required, immutable, == request.time on create)
+//   - schemaVersion: int (required, immutable, == 1)
+//
 // Collection: auditLogs/{logId} (SYSTEM)
 //   - teamId: string (required, 1-128 chars)
 //   - actorUid: string (required, == request.auth.uid)
@@ -470,7 +478,7 @@ service cloud.firestore {
         && data.teamId is string && data.teamId == teamId
         && isValidString(data.createdBy, 1, 128)
         && isValidString(data.title, 1, 120)
-        && data.status in ['scheduled', 'active', 'completed', 'cancelled']
+        && data.status in ['scheduled', 'active', 'completed', 'cancelled', 'deleting']
         && isValidString(data.outcome, 0, 500)
         && isValidTimestampOrNull(data.scheduledStartAt)
         && isValidTimestampOrNull(data.startedAt)
@@ -501,6 +509,21 @@ service cloud.firestore {
         && data.status in ['joined', 'solving', 'solved', 'stuck', 'left']
         && data.joinedAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidTeamSessionMessage(data, teamId, sessionId) {
+      let required = [
+        'teamId', 'sessionId', 'authorUid',
+        'body', 'createdAt', 'schemaVersion'
+      ];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(required)
+        && data.teamId is string && data.teamId == teamId
+        && data.sessionId is string && data.sessionId == sessionId
+        && isValidString(data.authorUid, 1, 128)
+        && isValidNonBlankString(data.body, 1, 1000)
+        && data.createdAt is timestamp
+        && data.schemaVersion is int && data.schemaVersion == 1;
     }
 
     function isValidAuditLog(data) {
@@ -665,6 +688,311 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------------
+    // CP Academia Validators (v0.2 — additive)
+    // ---------------------------------------------------------------
+
+    function isValidAcademiaUrl(val, maxLen) {
+      return val is string
+        && val.size() >= 1
+        && val.size() <= maxLen
+        && (val.matches('^https://.*') || val.matches('^http://.*'));
+    }
+
+    function isValidAcademiaMilestoneId(val) {
+      return val in ['M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7'];
+    }
+
+    function isValidAcademiaLevel(val) {
+      return val is int && val >= 0 && val <= 4;
+    }
+
+    function isValidAcademiaDimensions(dims) {
+      let keys = ['conceptual', 'implementation', 'independent', 'transfer'];
+      return dims is map
+        && dims.keys().hasAll(keys)
+        && dims.keys().hasOnly(keys)
+        && isValidAcademiaLevel(dims.conceptual)
+        && isValidAcademiaLevel(dims.implementation)
+        && isValidAcademiaLevel(dims.independent)
+        && isValidAcademiaLevel(dims.transfer);
+    }
+
+    function isValidAcademiaMistakeCategory(val) {
+      return val in [
+        'conceptual_gap', 'observation_mistake', 'algorithm_selection',
+        'complexity_analysis', 'implementation_bug', 'edge_case',
+        'overflow', 'debugging', 'proof_reasoning', 'contest_execution'
+      ];
+    }
+
+    function isValidAcademiaProblemStatusAssistance(status, assistanceType) {
+      return (status in ['not_started', 'solved_independently'] && assistanceType == 'none')
+        || (status == 'solved_with_hint' && assistanceType in ['hint', 'teammate_walkthrough'])
+        || (status == 'solved_after_editorial' && assistanceType == 'editorial')
+        || (status == 'attempted' && assistanceType in ['none', 'hint', 'editorial', 'teammate_walkthrough']);
+    }
+
+    function isValidOptionalNonNegativeInt(val) {
+      return val == null || (val is int && val >= 0);
+    }
+
+    function isValidRevisionIntervalDay(val) {
+      return val is int && val >= 1 && val <= 90;
+    }
+
+    function isValidCurriculumTopic(data, teamId) {
+      let required = [
+        'teamId', 'milestoneId', 'title', 'summary', 'prerequisiteTopicIds',
+        'order', 'createdBy', 'createdAt', 'updatedAt', 'schemaVersion'
+      ];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(required)
+        && data.teamId is string && data.teamId == teamId
+        && isValidAcademiaMilestoneId(data.milestoneId)
+        && isValidNonBlankString(data.title, 1, 120)
+        && isValidNonBlankString(data.summary, 1, 600)
+        && data.prerequisiteTopicIds is list && data.prerequisiteTopicIds.size() <= 10
+        && data.order is int && data.order >= 0
+        && isValidString(data.createdBy, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.schemaVersion is int && data.schemaVersion == 1;
+    }
+
+    function isValidAcademiaLessonSectionType(val) {
+      return val in [
+        'concept', 'intuition', 'worked_examples', 'cpp_implementation',
+        'complexity_analysis', 'common_mistakes', 'guided_practice',
+        'independent_practice', 'challenge', 'assessment_guidance'
+      ];
+    }
+
+    function isValidAcademiaLesson(data, teamId, topicId) {
+      let required = [
+        'teamId', 'topicId', 'sectionType', 'heading', 'body',
+        'codeSnippet', 'codeLanguage', 'referenceUrls', 'order',
+        'contentVersion', 'publicationStatus', 'createdBy',
+        'createdAt', 'updatedAt', 'schemaVersion'
+      ];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(required)
+        && data.teamId is string && data.teamId == teamId
+        && data.topicId is string && data.topicId == topicId
+        && isValidAcademiaLessonSectionType(data.sectionType)
+        && isValidNonBlankString(data.heading, 1, 140)
+        && isValidNonBlankString(data.body, 1, 12000)
+        && isValidString(data.codeSnippet, 0, 16000)
+        && data.codeLanguage in [
+          'cpp', 'python', 'java', 'javascript',
+          'typescript', 'c', 'rust', 'go', 'other'
+        ]
+        && data.referenceUrls is list && data.referenceUrls.size() <= 10
+        && data.order is int && data.order >= 0
+        && data.contentVersion is int && data.contentVersion >= 1
+        && data.publicationStatus in ['draft', 'published']
+        && isValidString(data.createdBy, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.schemaVersion is int && data.schemaVersion == 1;
+    }
+
+    function isValidProblemBankItem(data, teamId) {
+      let required = [
+        'teamId', 'milestoneId', 'topicIds', 'prerequisiteTopicIds',
+        'title', 'platform', 'externalId', 'url', 'difficultyBand',
+        'learningGoal', 'statement', 'inputSpec', 'outputSpec',
+        'constraints', 'sampleInput', 'sampleOutput', 'order',
+        'createdBy', 'createdAt', 'updatedAt', 'schemaVersion'
+      ];
+      let allowed = [
+        'teamId', 'milestoneId', 'topicIds', 'prerequisiteTopicIds',
+        'title', 'platform', 'externalId', 'url', 'difficultyBand',
+        'learningGoal', 'statement', 'inputSpec', 'outputSpec',
+        'constraints', 'sampleInput', 'sampleOutput', 'order',
+        'createdBy', 'createdAt', 'updatedAt', 'schemaVersion',
+        // Optional PB-2 Problem Learning Guidance fields
+        'purposeRole', 'targetMinutes', 'beforeYouSolve', 'hints', 'editorialSummary'
+      ];
+      // CEL limitation: rules cannot loop over arbitrary-length lists; enforce hints size <= 5
+      // here. Element-wise type and length validation for hints is enforced by the client validator.
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(allowed)
+        && data.teamId is string && data.teamId == teamId
+        && isValidAcademiaMilestoneId(data.milestoneId)
+        && data.topicIds is list && data.topicIds.size() >= 1 && data.topicIds.size() <= 6
+        && data.prerequisiteTopicIds is list && data.prerequisiteTopicIds.size() <= 10
+        && isValidNonBlankString(data.title, 1, 160)
+        && data.platform in ['codeforces', 'leetcode', 'cses', 'atcoder', 'codechef', 'other']
+        && isValidString(data.externalId, 0, 40)
+        && isValidOptionalUrl(data, 'url', 500)
+        && data.difficultyBand in ['foundational', 'core', 'stretch']
+        && isValidNonBlankString(data.learningGoal, 1, 300)
+        && isValidString(data.statement, 0, 4000)
+        && isValidString(data.inputSpec, 0, 1000)
+        && isValidString(data.outputSpec, 0, 1000)
+        && isValidString(data.constraints, 0, 1000)
+        && isValidString(data.sampleInput, 0, 1000)
+        && isValidString(data.sampleOutput, 0, 1000)
+        && (!('purposeRole' in data) || (data.purposeRole is string && data.purposeRole in ['', 'guided', 'independent', 'challenge']))
+        && (!('targetMinutes' in data) || data.targetMinutes == null || (data.targetMinutes is int && data.targetMinutes >= 1 && data.targetMinutes <= 600))
+        && isValidOptionalString(data, 'beforeYouSolve', 0, 1500)
+        && (!('hints' in data) || (data.hints is list && data.hints.size() <= 5))
+        && isValidOptionalString(data, 'editorialSummary', 0, 3000)
+        && data.order is int && data.order >= 0
+        && isValidString(data.createdBy, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.schemaVersion is int && data.schemaVersion == 1;
+    }
+
+    function isValidLearningResource(data, teamId) {
+      let required = [
+        'teamId', 'topicId', 'title', 'url', 'kind',
+        'order', 'createdBy', 'createdAt', 'updatedAt', 'schemaVersion'
+      ];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(required)
+        && data.teamId is string && data.teamId == teamId
+        && isValidNonBlankString(data.topicId, 1, 128)
+        && isValidNonBlankString(data.title, 1, 160)
+        && isValidAcademiaUrl(data.url, 500)
+        && data.kind in ['article', 'book_chapter', 'reference', 'video']
+        && data.order is int && data.order >= 0
+        && isValidString(data.createdBy, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.schemaVersion is int && data.schemaVersion == 1;
+    }
+
+    function isValidAcademiaProgress(data, uid, topicId) {
+      let required = [
+        'ownerUid', 'topicId', 'dimensions', 'overallLevel',
+        'status', 'privateNote', 'updatedAt', 'schemaVersion'
+      ];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(required)
+        && data.ownerUid is string && data.ownerUid == uid
+        && data.topicId is string && data.topicId == topicId
+        && isValidAcademiaDimensions(data.dimensions)
+        && isValidAcademiaLevel(data.overallLevel)
+        && data.status in [
+          'not_started', 'learning', 'assisted',
+          'practicing', 'independent', 'transfer_ready'
+        ]
+        && isValidString(data.privateNote, 0, 1000)
+        && data.updatedAt is timestamp
+        && data.schemaVersion is int && data.schemaVersion == 1;
+    }
+
+    function isValidAcademiaProblemState(data, uid, problemId) {
+      let required = [
+        'ownerUid', 'problemId', 'status', 'assistanceType',
+        'needsUpsolve', 'firstAttemptAt', 'solvingTimeMinutes',
+        'wrongSubmissions', 'mistakeCategories', 'explanation',
+        'upsolveCode', 'upsolveLanguage', 'updatedAt', 'schemaVersion'
+      ];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(required)
+        && data.ownerUid is string && data.ownerUid == uid
+        && data.problemId is string && data.problemId == problemId
+        && data.status in [
+          'not_started', 'attempted', 'solved_independently',
+          'solved_with_hint', 'solved_after_editorial'
+        ]
+        && data.assistanceType in ['none', 'hint', 'editorial', 'teammate_walkthrough']
+        && isValidAcademiaProblemStatusAssistance(data.status, data.assistanceType)
+        && data.needsUpsolve is bool
+        && isValidTimestampOrNull(data.firstAttemptAt)
+        && isValidOptionalNonNegativeInt(data.solvingTimeMinutes)
+        && isValidOptionalNonNegativeInt(data.wrongSubmissions)
+        && data.mistakeCategories is list && data.mistakeCategories.size() <= 5
+        && isValidString(data.explanation, 0, 2000)
+        && isValidString(data.upsolveCode, 0, 20000)
+        && data.upsolveLanguage in [
+          'cpp', 'python', 'java', 'javascript',
+          'typescript', 'c', 'rust', 'go', 'other'
+        ]
+        && data.updatedAt is timestamp
+        && data.schemaVersion is int && data.schemaVersion == 1;
+    }
+
+    function isValidMistakeLog(data, uid) {
+      let required = [
+        'ownerUid', 'topicId', 'problemId', 'primaryCategory',
+        'secondaryCategories', 'summary', 'lesson',
+        'createdAt', 'updatedAt', 'schemaVersion'
+      ];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(required)
+        && data.ownerUid is string && data.ownerUid == uid
+        && isValidString(data.topicId, 0, 128)
+        && isValidString(data.problemId, 0, 128)
+        && isValidAcademiaMistakeCategory(data.primaryCategory)
+        && data.secondaryCategories is list && data.secondaryCategories.size() <= 3
+        && isValidNonBlankString(data.summary, 1, 200)
+        && isValidNonBlankString(data.lesson, 1, 1000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.schemaVersion is int && data.schemaVersion == 1;
+    }
+
+    function isValidRevisionItem(data, uid) {
+      let required = [
+        'ownerUid', 'topicId', 'problemId', 'intervalDays',
+        'reviewAt', 'dueAt', 'reviewCount', 'lastOutcome',
+        'status', 'createdAt', 'updatedAt', 'schemaVersion'
+      ];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(required)
+        && data.ownerUid is string && data.ownerUid == uid
+        && isValidNonBlankString(data.topicId, 1, 128)
+        && isValidString(data.problemId, 0, 128)
+        && isValidRevisionIntervalDay(data.intervalDays)
+        && isValidTimestampOrNull(data.reviewAt)
+        && data.dueAt is timestamp
+        && data.reviewCount is int && data.reviewCount >= 0
+        && (data.lastOutcome == null || data.lastOutcome in ['confident', 'partial', 'still_shaky'])
+        && data.status in ['due', 'completed', 'snoozed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.schemaVersion is int && data.schemaVersion == 1;
+    }
+
+    function isValidAcademiaAssessment(data, uid) {
+      let required = [
+        'ownerUid', 'kind', 'targetId', 'dimensions',
+        'assisted', 'reflection', 'recordedAt', 'schemaVersion'
+      ];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(required)
+        && data.ownerUid is string && data.ownerUid == uid
+        && data.kind in ['topic', 'milestone']
+        && isValidNonBlankString(data.targetId, 1, 128)
+        && isValidAcademiaDimensions(data.dimensions)
+        && data.assisted is bool
+        && isValidString(data.reflection, 0, 1000)
+        && data.recordedAt is timestamp
+        && data.schemaVersion is int && data.schemaVersion == 1;
+    }
+
+    function isValidAcademiaSettings(data, uid) {
+      let required = ['ownerUid', 'revisionIntervalsDays', 'updatedAt', 'schemaVersion'];
+      // CEL limitation: rules cannot loop over arbitrary-length lists; enforce size 1..8 and
+      // range checks on first/last elements here. Full element-wise type/range and strict
+      // ascending order validation is enforced by client validator validateRevisionIntervalsDays.
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(required)
+        && data.ownerUid is string && data.ownerUid == uid
+        && data.revisionIntervalsDays is list
+        && data.revisionIntervalsDays.size() >= 1
+        && data.revisionIntervalsDays.size() <= 8
+        && isValidRevisionIntervalDay(data.revisionIntervalsDays[0])
+        && isValidRevisionIntervalDay(data.revisionIntervalsDays[data.revisionIntervalsDays.size() - 1])
+        && data.updatedAt is timestamp
+        && data.schemaVersion is int && data.schemaVersion == 1;
+    }
+
+    // ---------------------------------------------------------------
     // 1. users/{uid} — PERSONAL (owner-only, no role/teamId fields)
     // ---------------------------------------------------------------
     match /users/{uid} {
@@ -722,6 +1050,108 @@ service cloud.firestore {
           allow delete: if isAnyActiveMember() && request.auth.uid == uid;
         }
       }
+
+      // CP Academia v0.2 — Personal Learning Paths (strictly owner-only; Admins have NO access)
+      match /academiaProgress/{topicId} {
+        allow read: if isAnyActiveMember() && request.auth.uid == uid;
+
+        allow create: if isAnyActiveMember()
+          && request.auth.uid == uid
+          && isValidAcademiaProgress(request.resource.data, uid, topicId)
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if isAnyActiveMember()
+          && request.auth.uid == uid
+          && isValidAcademiaProgress(request.resource.data, uid, topicId)
+          && areImmutableFieldsUnchanged(['ownerUid', 'topicId', 'schemaVersion'])
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if isAnyActiveMember() && request.auth.uid == uid;
+      }
+
+      match /academiaProblemStates/{problemId} {
+        allow read: if isAnyActiveMember() && request.auth.uid == uid;
+
+        allow create: if isAnyActiveMember()
+          && request.auth.uid == uid
+          && isValidAcademiaProblemState(request.resource.data, uid, problemId)
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if isAnyActiveMember()
+          && request.auth.uid == uid
+          && isValidAcademiaProblemState(request.resource.data, uid, problemId)
+          && areImmutableFieldsUnchanged(['ownerUid', 'problemId', 'schemaVersion'])
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if isAnyActiveMember() && request.auth.uid == uid;
+      }
+
+      match /mistakeLogs/{entryId} {
+        allow read: if isAnyActiveMember() && request.auth.uid == uid;
+
+        allow create: if isAnyActiveMember()
+          && request.auth.uid == uid
+          && isValidMistakeLog(request.resource.data, uid)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if isAnyActiveMember()
+          && request.auth.uid == uid
+          && isValidMistakeLog(request.resource.data, uid)
+          && areImmutableFieldsUnchanged(['ownerUid', 'createdAt', 'schemaVersion'])
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if isAnyActiveMember() && request.auth.uid == uid;
+      }
+
+      match /revisionItems/{itemId} {
+        allow read: if isAnyActiveMember() && request.auth.uid == uid;
+
+        allow create: if isAnyActiveMember()
+          && request.auth.uid == uid
+          && isValidRevisionItem(request.resource.data, uid)
+          && request.resource.data.reviewAt == null
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if isAnyActiveMember()
+          && request.auth.uid == uid
+          && isValidRevisionItem(request.resource.data, uid)
+          && areImmutableFieldsUnchanged(['ownerUid', 'createdAt', 'schemaVersion'])
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if isAnyActiveMember() && request.auth.uid == uid;
+      }
+
+      match /academiaAssessments/{assessmentId} {
+        allow read: if isAnyActiveMember() && request.auth.uid == uid;
+
+        allow create: if isAnyActiveMember()
+          && request.auth.uid == uid
+          && isValidAcademiaAssessment(request.resource.data, uid)
+          && request.resource.data.recordedAt == request.time;
+
+        allow update: if false;
+
+        allow delete: if isAnyActiveMember() && request.auth.uid == uid;
+      }
+
+      match /academiaSettings/preferences {
+        allow read: if isAnyActiveMember() && request.auth.uid == uid;
+
+        allow create: if isAnyActiveMember()
+          && request.auth.uid == uid
+          && isValidAcademiaSettings(request.resource.data, uid)
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if isAnyActiveMember()
+          && request.auth.uid == uid
+          && isValidAcademiaSettings(request.resource.data, uid)
+          && areImmutableFieldsUnchanged(['ownerUid', 'schemaVersion'])
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if isAnyActiveMember() && request.auth.uid == uid;
+      }
     }
 
     // ---------------------------------------------------------------
@@ -750,11 +1180,23 @@ service cloud.firestore {
           && request.resource.data.createdAt == request.time
           && request.resource.data.updatedAt == request.time;
 
-        allow update: if isActiveMember(teamId)
-          && (resource.data.createdBy == request.auth.uid || isTeamAdmin(teamId))
-          && isValidTeamSession(request.resource.data, teamId)
-          && areImmutableFieldsUnchanged(['teamId', 'createdBy', 'createdAt', 'schemaVersion'])
-          && request.resource.data.updatedAt == request.time;
+        // Branch 1: normal edit by creator or Admin while not deleting.
+        // Branch 2: Admin deletion lock (scheduled | active | completed | cancelled -> deleting).
+        allow update: if (
+            isActiveMember(teamId)
+            && (resource.data.createdBy == request.auth.uid || isTeamAdmin(teamId))
+            && resource.data.status in ['scheduled', 'active', 'completed', 'cancelled']
+            && request.resource.data.status in ['scheduled', 'active', 'completed', 'cancelled']
+            && isValidTeamSession(request.resource.data, teamId)
+            && areImmutableFieldsUnchanged(['teamId', 'createdBy', 'createdAt', 'schemaVersion'])
+            && request.resource.data.updatedAt == request.time
+          ) || (
+            isTeamAdmin(teamId)
+            && resource.data.status in ['scheduled', 'active', 'completed', 'cancelled']
+            && request.resource.data.status == 'deleting'
+            && onlyChangedFields(['status', 'updatedAt'])
+            && request.resource.data.updatedAt == request.time
+          );
 
         allow delete: if isTeamAdmin(teamId);
 
@@ -762,20 +1204,21 @@ service cloud.firestore {
           allow read: if isActiveMember(teamId);
 
           allow create: if isActiveMember(teamId)
-            && canManageTeamSession(teamId, sessionId)
+            && exists(sessionDocPath(teamId, sessionId))
+            && get(sessionDocPath(teamId, sessionId)).data.status != 'deleting'
             && isValidTeamProblem(request.resource.data)
             && request.resource.data.addedBy == request.auth.uid
             && request.resource.data.createdAt == request.time
             && request.resource.data.updatedAt == request.time;
 
           allow update: if isActiveMember(teamId)
-            && canManageTeamSession(teamId, sessionId)
+            && (canManageTeamSession(teamId, sessionId) || resource.data.addedBy == request.auth.uid)
             && isValidTeamProblem(request.resource.data)
             && areImmutableFieldsUnchanged(['addedBy', 'createdAt'])
             && request.resource.data.updatedAt == request.time;
 
           allow delete: if isActiveMember(teamId)
-            && canManageTeamSession(teamId, sessionId);
+            && (canManageTeamSession(teamId, sessionId) || resource.data.addedBy == request.auth.uid);
         }
 
         match /participants/{participantUid} {
@@ -794,6 +1237,23 @@ service cloud.firestore {
             && request.resource.data.updatedAt == request.time;
 
           allow delete: if false;
+        }
+
+        match /messages/{messageId} {
+          allow read: if isActiveMemberFast(teamId)
+            && exists(sessionDocPath(teamId, sessionId));
+
+          allow create: if isActiveMemberFast(teamId)
+            && exists(sessionDocPath(teamId, sessionId))
+            && get(sessionDocPath(teamId, sessionId)).data.status != 'deleting'
+            && isValidTeamSessionMessage(request.resource.data, teamId, sessionId)
+            && request.resource.data.authorUid == request.auth.uid
+            && request.resource.data.createdAt == request.time;
+
+          allow update: if false;
+
+          allow delete: if isTeamAdminFast(teamId)
+            || (isActiveMemberFast(teamId) && resource.data.authorUid == request.auth.uid);
         }
       }
 
@@ -962,6 +1422,76 @@ service cloud.firestore {
             || (isTeamAdminFast(teamId)
                 && get(challengeDocPath(teamId, challengeId)).data.status == 'deleting');
         }
+      }
+
+      // CP Academia v0.2 — Shared Team Curriculum Paths (read: active member; write: team admin)
+      match /curriculumTopics/{topicId} {
+        allow read: if isActiveMemberFast(teamId);
+
+        allow create: if isTeamAdminFast(teamId)
+          && isValidCurriculumTopic(request.resource.data, teamId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if isTeamAdminFast(teamId)
+          && isValidCurriculumTopic(request.resource.data, teamId)
+          && areImmutableFieldsUnchanged(['teamId', 'createdBy', 'createdAt', 'schemaVersion'])
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if isTeamAdminFast(teamId);
+
+        match /lessons/{lessonId} {
+          allow read: if isTeamAdminFast(teamId)
+            || (isActiveMemberFast(teamId) && resource.data.publicationStatus == 'published');
+
+          allow create: if isTeamAdminFast(teamId)
+            && isValidAcademiaLesson(request.resource.data, teamId, topicId)
+            && request.resource.data.createdBy == request.auth.uid
+            && request.resource.data.createdAt == request.time
+            && request.resource.data.updatedAt == request.time;
+
+          allow update: if isTeamAdminFast(teamId)
+            && isValidAcademiaLesson(request.resource.data, teamId, topicId)
+            && areImmutableFieldsUnchanged(['teamId', 'topicId', 'createdBy', 'createdAt', 'schemaVersion'])
+            && request.resource.data.updatedAt == request.time;
+
+          allow delete: if isTeamAdminFast(teamId);
+        }
+      }
+
+      match /problemBank/{problemId} {
+        allow read: if isActiveMemberFast(teamId);
+
+        allow create: if isTeamAdminFast(teamId)
+          && isValidProblemBankItem(request.resource.data, teamId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if isTeamAdminFast(teamId)
+          && isValidProblemBankItem(request.resource.data, teamId)
+          && areImmutableFieldsUnchanged(['teamId', 'createdBy', 'createdAt', 'schemaVersion'])
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if isTeamAdminFast(teamId);
+      }
+
+      match /learningResources/{resourceId} {
+        allow read: if isActiveMemberFast(teamId);
+
+        allow create: if isTeamAdminFast(teamId)
+          && isValidLearningResource(request.resource.data, teamId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if isTeamAdminFast(teamId)
+          && isValidLearningResource(request.resource.data, teamId)
+          && areImmutableFieldsUnchanged(['teamId', 'createdBy', 'createdAt', 'schemaVersion'])
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if isTeamAdminFast(teamId);
       }
     }
 

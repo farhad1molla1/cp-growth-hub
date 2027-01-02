@@ -1,4 +1,4 @@
-import { Check, Copy, Link2, MailPlus, RefreshCw, Users } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Copy, History, Link2, MailPlus, RefreshCw, Users } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -18,6 +18,11 @@ import {
   type DisplayInvitationStatus,
   type InvitationRecord,
 } from '../invitations/validation';
+import {
+  AUDIT_ACTION_LABELS,
+  listTeamAuditLogs,
+  type AuditLogRecord,
+} from './auditLogsService';
 import {
   listTeamMembers,
   removeTeamMember,
@@ -85,6 +90,25 @@ export function TeamAdminView() {
   const [confirmRemoveUid, setConfirmRemoveUid] = useState<string | null>(null);
   const [removingUid, setRemovingUid] = useState<string | null>(null);
   const [copiedUid, setCopiedUid] = useState<string | null>(null);
+
+  const [auditOpen, setAuditOpen] = useState(false);
+  const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditError, setAuditError] = useState<string | null>(null);
+
+  const refreshAuditLogs = useCallback(async () => {
+    if (!teamId || !isAdmin) return;
+    setAuditLoading(true);
+    setAuditError(null);
+    try {
+      const rows = await listTeamAuditLogs(getFirebaseClient().db, teamId, 20);
+      setAuditLogs(rows);
+    } catch (error) {
+      setAuditError(formatError(error, 'Unable to load audit logs.'));
+    } finally {
+      setAuditLoading(false);
+    }
+  }, [teamId, isAdmin]);
 
   const [email, setEmail] = useState('');
   const [expiresInDays, setExpiresInDays] = useState<number>(DEFAULT_EXPIRY_DAYS);
@@ -834,6 +858,106 @@ export function TeamAdminView() {
             </div>
           </>
         )}
+      </section>
+
+      {/* Recent Audit Activity (read-only, Admin only, lazy loaded on expand) */}
+      <section className="rounded-panel border border-line-subtle bg-surface-1 p-5 shadow-panel sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <History
+              className="h-4 w-4 shrink-0 text-content-muted"
+              aria-hidden="true"
+            />
+            <h2 className="text-sm font-semibold text-content-primary">
+              Recent audit activity
+            </h2>
+          </div>
+          <div className="flex items-center gap-2">
+            {auditOpen ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={auditLoading}
+                onClick={() => void refreshAuditLogs()}
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${auditLoading ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                Refresh
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              aria-expanded={auditOpen}
+              onClick={() => {
+                const next = !auditOpen;
+                setAuditOpen(next);
+                if (next && auditLogs.length === 0 && !auditLoading) {
+                  void refreshAuditLogs();
+                }
+              }}
+            >
+              {auditOpen ? (
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {auditOpen ? 'Hide log' : 'View log'}
+            </Button>
+          </div>
+        </div>
+        <p className="mt-1 text-xs text-content-muted">
+          Metadata-only administrative history (last 20 events). Private practice and learning data are never logged here.
+        </p>
+
+        {auditOpen ? (
+          <div className="mt-4">
+            {auditLoading && auditLogs.length === 0 ? (
+              <StatePanel
+                kind="loading"
+                title="Loading audit activity"
+                description="Fetching recent metadata-only events."
+              />
+            ) : auditError ? (
+              <StatePanel
+                kind="error"
+                title="Unable to load audit activity"
+                description={auditError}
+              />
+            ) : auditLogs.length === 0 ? (
+              <StatePanel
+                kind="empty"
+                title="No audit events yet"
+                description="Administrative actions such as invitations, removals, and challenge deletions will appear here."
+              />
+            ) : (
+              <ul className="divide-y divide-line-subtle rounded-control border border-line-subtle">
+                {auditLogs.map((entry) => (
+                  <li
+                    key={entry.id}
+                    className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge tone="neutral">
+                        {AUDIT_ACTION_LABELS[entry.action]}
+                      </StatusBadge>
+                      <span className="font-mono text-content-secondary">
+                        {entry.targetType}: {entry.targetId}
+                      </span>
+                    </div>
+                    <span className="font-mono tabular-nums text-content-muted">
+                      {formatDate(entry.createdAtMs)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : null}
       </section>
     </div>
   );

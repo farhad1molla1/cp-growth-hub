@@ -67,6 +67,7 @@ export interface AuthContextValue {
   signOut: () => Promise<void>;
   resendVerificationEmail: () => Promise<void>;
   refreshVerificationStatus: () => Promise<void>;
+  refreshMembership: () => Promise<void>;
   acceptTeamInvitation: (inviteId: string) => Promise<void>;
   loadTeamInvitations: () => Promise<InvitationRecord[]>;
   createMemberInvitation: (
@@ -91,6 +92,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const clientRef = useRef<FirebaseClient | null>(null);
   const requestSeqRef = useRef(0);
+  const refreshInFlightRef = useRef<Promise<void> | null>(null);
+  const lastRefreshAtRef = useRef<number>(0);
 
   const resolveForUser = useCallback(async (user: User | null) => {
     const seq = ++requestSeqRef.current;
@@ -335,14 +338,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!client || !currentUser) {
         throw new Error('Sign in with your verified email before accepting an invitation.');
       }
+      // Refresh user and force-refresh ID token so Firestore Security Rules
+      // always see the latest email_verified claim even after a page reload.
+      await reload(currentUser);
+      await currentUser.getIdToken(true);
+      const refreshedUser = client.auth.currentUser ?? currentUser;
+      if (!refreshedUser.emailVerified) {
+        await resolveForUser(refreshedUser);
+        throw new Error(
+          'Your email address must be verified before accepting an invitation.',
+        );
+      }
       await acceptInvitation(client.db, {
         inviteId,
-        uid: currentUser.uid,
-        email: currentUser.email,
-        emailVerified: currentUser.emailVerified,
+        uid: refreshedUser.uid,
+        email: refreshedUser.email,
+        emailVerified: refreshedUser.emailVerified,
       });
       clearPendingInviteCode();
-      await resolveForUser(currentUser);
+      await resolveForUser(refreshedUser);
     },
     [resolveForUser],
   );
@@ -386,6 +400,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [access],
   );
 
+  const refreshMembership = useCallback(async () => {
+    const client = clientRef.current;
+    const currentUser = client?.auth.currentUser ?? null;
+    if (!client || !currentUser || !currentUser.emailVerified) {
+      return;
+    }
+    // Prevent duplicate concurrent refreshes and repeated error-triggered loops.
+    if (refreshInFlightRef.current) {
+      return refreshInFlightRef.current;
+    }
+    const now = Date.now();
+    if (now - lastRefreshAtRef.current < 5_000) {
+      return;
+    }
+    lastRefreshAtRef.current = now;
+
+    const task = (async () => {
+      try {
+        const membership = await fetchTeamMembership(client.db, currentUser.uid);
+        const resolved = resolveAccessState(
+          {
+            uid: currentUser.uid,
+            email: currentUser.email,
+            emailVerified: currentUser.emailVerified,
+          },
+          membership,
+        );
+        // Only update access state when membership status actually changed.
+        if (resolved.state === 'removed' || resolved.state === 'non-member') {
+          setAccess(resolved);
+        }
+      } catch {
+        // Transient refresh errors must not sign the user out or replace active UI.
+      } finally {
+        refreshInFlightRef.current = null;
+      }
+    })();
+
+    refreshInFlightRef.current = task;
+    return task;
+  }, []);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       status,
@@ -398,6 +454,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut,
       resendVerificationEmail,
       refreshVerificationStatus,
+      refreshMembership,
       acceptTeamInvitation,
       loadTeamInvitations,
       createMemberInvitation,
@@ -414,6 +471,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut,
       resendVerificationEmail,
       refreshVerificationStatus,
+      refreshMembership,
       acceptTeamInvitation,
       loadTeamInvitations,
       createMemberInvitation,

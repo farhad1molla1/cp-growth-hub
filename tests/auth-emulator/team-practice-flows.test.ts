@@ -34,22 +34,26 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   createTeamProblem,
   createTeamSession,
+  createTeamSessionMessage,
   deleteTeamProblem,
   deleteTeamSessionAsAdmin,
   getTeamSession,
   joinTeamSession,
   listTeamParticipants,
   listTeamProblems,
+  listTeamSessionMessages,
   listTeamSessions,
   updateOwnParticipantStatus,
   updateTeamProblem,
   updateTeamSession,
 } from '../../src/features/practice/teamService';
 
-const PROJECT_ID = 'demo-cp-growth-hub';
-const AUTH_EMULATOR_URL = 'http://127.0.0.1:9099';
-const FIRESTORE_HOST = '127.0.0.1';
-const FIRESTORE_PORT = 8080;
+import { resolveIsolatedAuthEmulatorConfig } from './authEmulatorEnv';
+const _emu = resolveIsolatedAuthEmulatorConfig();
+const PROJECT_ID = _emu.projectId;
+const AUTH_EMULATOR_URL = _emu.authEmulatorUrl;
+const FIRESTORE_HOST = _emu.firestoreHost;
+const FIRESTORE_PORT = _emu.firestorePort;
 const TEAM_ID = 'team-alpha';
 const TEST_PASSWORD = 'TestPassword-123!';
 
@@ -213,12 +217,14 @@ describe('Milestone 5: Team Practice permissions & boundaries (Emulators)', () =
         outcome: '',
       }),
     ).rejects.toThrow();
+    // Active member can add own problem with immutable addedBy (v0.2.2),
+    // but cannot update the session or delete the creator's problem.
     await expect(
       createTeamProblem(db, TEAM_ID, sessionId, otherUid, {
-        title: 'Unauthorized Problem',
+        title: 'Member Added Problem',
         order: 1,
       }),
-    ).rejects.toThrow();
+    ).resolves.toBeTruthy();
     await expect(
       deleteTeamProblem(db, TEAM_ID, sessionId, problemId),
     ).rejects.toThrow();
@@ -232,9 +238,14 @@ describe('Milestone 5: Team Practice permissions & boundaries (Emulators)', () =
       title: 'Admin Added Problem',
       order: 1,
     });
+    await createTeamSessionMessage(db, TEAM_ID, sessionId, adminUid, 'First note');
+    await createTeamSessionMessage(db, TEAM_ID, sessionId, adminUid, 'Second note');
+    const msgsBeforeDelete = await listTeamSessionMessages(db, TEAM_ID, sessionId);
+    expect(msgsBeforeDelete.map((m) => m.body)).toEqual(['First note', 'Second note']);
+
     await deleteTeamSessionAsAdmin(db, TEAM_ID, adminUid, sessionId);
 
-    // Verify parent session and nested problems are deleted, and audit log written.
+    // Verify parent session, nested problems, and nested messages are deleted, and audit log written.
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       const adminDb = ctx.firestore();
       const parentSnap = await getDoc(
@@ -246,6 +257,11 @@ describe('Milestone 5: Team Practice permissions & boundaries (Emulators)', () =
         collection(adminDb, 'teams', TEAM_ID, 'sessions', sessionId, 'problems'),
       );
       expect(nestedProbs.size).toBe(0);
+
+      const nestedMsgs = await getDocs(
+        collection(adminDb, 'teams', TEAM_ID, 'sessions', sessionId, 'messages'),
+      );
+      expect(nestedMsgs.size).toBe(0);
     });
 
     const auditSnap = await getDocs(

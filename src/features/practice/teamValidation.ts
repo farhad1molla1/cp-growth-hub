@@ -2,7 +2,8 @@ export type TeamSessionStatus =
   | 'scheduled'
   | 'active'
   | 'completed'
-  | 'cancelled';
+  | 'cancelled'
+  | 'deleting';
 
 export type ParticipantStatus =
   | 'joined'
@@ -70,7 +71,8 @@ export function isValidTeamSessionStatus(
     value === 'scheduled' ||
     value === 'active' ||
     value === 'completed' ||
-    value === 'cancelled'
+    value === 'cancelled' ||
+    value === 'deleting'
   );
 }
 
@@ -104,7 +106,15 @@ export function isValidTeamProblemUrl(url: string): boolean {
   const trimmed = url.trim();
   if (trimmed.length === 0) return true;
   if (trimmed.length > 500) return false;
-  return trimmed.startsWith('https://') || trimmed.startsWith('http://');
+  try {
+    const parsed = new URL(trimmed);
+    return (
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      parsed.hostname.trim().length > 0
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function isValidTeamProblemOrder(order: number): boolean {
@@ -186,6 +196,95 @@ export function parseTeamProblem(
     addedBy,
     createdAtMs: readTimestampMs(raw['createdAt']),
     updatedAtMs: readTimestampMs(raw['updatedAt']),
+  };
+}
+
+export const TEAM_MESSAGE_MAX = 1000;
+
+export interface TeamSessionMessageRecord {
+  id: string;
+  teamId: string;
+  sessionId: string;
+  authorUid: string;
+  body: string;
+  createdAtMs: number | null;
+  schemaVersion: 1;
+}
+
+export function isValidTeamSessionMessageBody(body: string): boolean {
+  const trimmed = body.trim();
+  return trimmed.length >= 1 && body.length <= TEAM_MESSAGE_MAX;
+}
+
+/**
+ * Safely normalizes a problem URL for duplicate detection within a Team
+ * Practice session. Preserves path/query case so distinct problems are never
+ * mistakenly treated as identical. Returns `null` when empty or malformed.
+ */
+export function normalizeTeamProblemUrl(url: string): string | null {
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    if (!host) return null;
+    const pathname =
+      parsed.pathname.length > 1 && parsed.pathname.endsWith('/')
+        ? parsed.pathname.slice(0, -1)
+        : parsed.pathname;
+    const portPart = parsed.port ? `:${parsed.port}` : '';
+    return `${host}${portPart}${pathname}${parsed.search}`;
+  } catch {
+    return null;
+  }
+}
+
+export function findDuplicateTeamProblem(
+  existing: readonly Pick<TeamProblemRecord, 'id' | 'title' | 'url'>[],
+  candidateUrl: string,
+  excludeProblemId?: string,
+): Pick<TeamProblemRecord, 'id' | 'title' | 'url'> | null {
+  const normalized = normalizeTeamProblemUrl(candidateUrl);
+  if (!normalized) return null;
+  for (const item of existing) {
+    if (excludeProblemId && item.id === excludeProblemId) continue;
+    if (normalizeTeamProblemUrl(item.url) === normalized) {
+      return item;
+    }
+  }
+  return null;
+}
+
+export function parseTeamSessionMessage(
+  id: string,
+  expectedTeamId: string,
+  expectedSessionId: string,
+  raw: Record<string, unknown> | undefined,
+): TeamSessionMessageRecord | null {
+  if (!raw) return null;
+  const teamId = raw['teamId'];
+  const sessionId = raw['sessionId'];
+  const authorUid = raw['authorUid'];
+  const body = raw['body'];
+  const schemaVersion = raw['schemaVersion'];
+
+  if (typeof teamId !== 'string' || teamId !== expectedTeamId) return null;
+  if (typeof sessionId !== 'string' || sessionId !== expectedSessionId) return null;
+  if (typeof authorUid !== 'string' || authorUid.trim().length === 0) return null;
+  if (typeof body !== 'string' || !isValidTeamSessionMessageBody(body)) return null;
+  if (schemaVersion !== 1) return null;
+
+  return {
+    id,
+    teamId,
+    sessionId,
+    authorUid,
+    body,
+    createdAtMs: readTimestampMs(raw['createdAt']),
+    schemaVersion: 1,
   };
 }
 

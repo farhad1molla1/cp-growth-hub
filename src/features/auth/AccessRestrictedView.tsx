@@ -47,7 +47,7 @@ export function AccessRestrictedView({
           : '';
       if (code === 'permission-denied') {
         setError(
-          'This invitation could not be accepted. Verify the code matches your verified email and is still active, or ask your Team Admin for a new invitation.',
+          'This invitation could not be accepted. Verify the code matches your verified email and is still active. If you recently verified your email, sign out and sign in again, then retry—or ask your Team Admin for a new invitation.',
         );
       } else {
         const message =

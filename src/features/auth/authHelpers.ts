@@ -25,6 +25,10 @@ export function getAuthErrorCode(error: unknown): string {
   return '';
 }
 
+export function isPermissionDeniedError(error: unknown): boolean {
+  return getAuthErrorCode(error) === 'permission-denied';
+}
+
 export function formatAuthError(error: unknown): string {
   const code = getAuthErrorCode(error);
 

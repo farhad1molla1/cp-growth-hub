@@ -1,9 +1,12 @@
 import {
   assertFails,
   assertSucceeds,
-  initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
+import {
+  clearIsolatedFirestore,
+  createIsolatedRulesTestEnv,
+} from './rulesTestEnv';
 import {
   Timestamp,
   collection,
@@ -23,7 +26,6 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-const PROJECT_ID = 'demo-cp-growth-hub';
 const TEAM_A = 'team-alpha';
 const ADMIN_UID = 'admin-uid-1';
 const MEMBER_1 = 'member-uid-1';
@@ -118,10 +120,7 @@ async function seedBaseline(chalStatus: 'active' | 'completed' | 'closed' | 'del
 describe('Challenge Solutions & Problem Fields Firestore Rules (Stage 5-B)', () => {
   beforeAll(async () => {
     const rules = readFileSync(resolve('firestore.rules'), 'utf8');
-    testEnv = await initializeTestEnvironment({
-      projectId: PROJECT_ID,
-      firestore: { rules },
-    });
+    testEnv = await createIsolatedRulesTestEnv(rules);
   });
 
   afterAll(async () => {
@@ -129,7 +128,7 @@ describe('Challenge Solutions & Problem Fields Firestore Rules (Stage 5-B)', () 
   });
 
   beforeEach(async () => {
-    await testEnv.clearFirestore();
+    await clearIsolatedFirestore(testEnv);
     await seedBaseline('active');
   });
 
@@ -224,7 +223,7 @@ describe('Challenge Solutions & Problem Fields Firestore Rules (Stage 5-B)', () 
   });
 
   it('allows Admin cleanup read/list/delete ONLY when challenge is deleting and blocks owner writes', async () => {
-    await testEnv.clearFirestore();
+    await clearIsolatedFirestore(testEnv);
     await seedBaseline('deleting');
 
     await testEnv.withSecurityRulesDisabled(async (ctx) => {

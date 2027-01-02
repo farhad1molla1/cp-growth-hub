@@ -1,0 +1,90 @@
+[
+  {
+    "id": "res-m0-cppref",
+    "topicId": "m0-io-types-flow",
+    "title": "cppreference — C++ Language & Fundamental Types",
+    "url": "https://en.cppreference.com/w/cpp/language/types",
+    "kind": "reference",
+    "order": 0
+  },
+  {
+    "id": "res-m0-usaco-basics",
+    "topicId": "m0-functions-debug-overflow",
+    "title": "USACO Guide — Data Types & Overflow",
+    "url": "https://usaco.guide/general/data-types",
+    "kind": "article",
+    "order": 1
+  },
+  {
+    "id": "res-m1-cph-intro",
+    "topicId": "m1-simulation-implementation",
+    "title": "Competitive Programmer's Handbook (PDF)",
+    "url": "https://cses.fi/book/book.pdf",
+    "kind": "book_chapter",
+    "order": 2
+  },
+  {
+    "id": "res-m2-cp-algo-gcd",
+    "topicId": "m2-divisibility-gcd-primes",
+    "title": "CP-Algorithms — Euclidean Algorithm for GCD",
+    "url": "https://cp-algorithms.com/algebra/euclid-algorithm.html",
+    "kind": "article",
+    "order": 3
+  },
+  {
+    "id": "res-m2-usaco-time",
+    "topicId": "m2-complexity-math-patterns",
+    "title": "USACO Guide — Time Complexity",
+    "url": "https://usaco.guide/bronze/time-comp",
+    "kind": "article",
+    "order": 4
+  },
+  {
+    "id": "res-m3-usaco-prefix",
+    "topicId": "m3-prefix-sums-subarrays",
+    "title": "USACO Guide — Introduction to Prefix Sums",
+    "url": "https://usaco.guide/silver/prefix-sums",
+    "kind": "article",
+    "order": 5
+  },
+  {
+    "id": "res-m3-usaco-two-pointers",
+    "topicId": "m3-two-pointers-kadane",
+    "title": "USACO Guide — Two Pointers",
+    "url": "https://usaco.guide/silver/two-pointers",
+    "kind": "article",
+    "order": 6
+  },
+  {
+    "id": "res-m4-usaco-bs",
+    "topicId": "m4-greedy-binary-search",
+    "title": "USACO Guide — Binary Search on the Answer",
+    "url": "https://usaco.guide/silver/binary-search",
+    "kind": "article",
+    "order": 7
+  },
+  {
+    "id": "res-m5-cppref-containers",
+    "topicId": "m5-sets-maps-multisets",
+    "title": "cppreference — C++ Containers Library",
+    "url": "https://en.cppreference.com/w/cpp/container",
+    "kind": "reference",
+    "order": 8
+  },
+  {
+    "id": "res-m6-cp-algo-bfs",
+    "topicId": "m6-graph-traversal-bfs-dfs",
+    "title": "CP-Algorithms — Breadth-First Search",
+    "url": "https://cp-algorithms.com/graph/breadth-first-search.html",
+    "kind": "article",
+    "order": 9
+  },
+  {
+    "id": "res-m7-usaco-dp",
+    "topicId": "m7-dp-foundations-1d",
+    "title": "USACO Guide — Introduction to DP",
+    "url": "https://usaco.guide/gold/intro-dp",
+    "kind": "article",
+    "order": 10
+  }
+]

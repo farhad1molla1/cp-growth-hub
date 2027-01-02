@@ -50,6 +50,17 @@
   --bg-motif-image: url('/bg-motif-light.svg');
   --bg-motif-size: 360px 360px;
   --bg-motif-position: 0 0;
+
+  /* Book-inspired lesson reading surface (lighter modern textbook tone) */
+  --book-bg: 255 252 246;         /* #FFFCF6 very light warm ivory */
+  --book-surface: 248 244 236;    /* #F8F4EC subtle note/callout tint */
+  --book-border: 234 228 215;     /* #EAE4D7 ultra-subtle hairline */
+  --book-ink: 38 35 32;           /* #262320 soft deep ink */
+  --book-ink-secondary: 74 68 61; /* #4A443D comfortable body ink */
+  --book-ink-muted: 112 104 94;   /* #70685E quiet meta ink */
+  --book-accent: 138 98 50;       /* #8A6232 muted bronze */
+  --book-accent-subtle: 245 239 226; /* #F5EFE2 subtle gold wash */
+  --book-code-bg: 248 249 250;    /* #F8F9FA distinct crisp code surface */
 }
 
 /* Dark Mode — preserved graphite and emerald identity (unchanged). */
@@ -98,6 +109,17 @@
   --bg-motif-image: url('/bg-motif-dark.svg');
   --bg-motif-size: 360px 360px;
   --bg-motif-position: 0 0;
+
+  /* Book-inspired lesson reading surface (dark mode) */
+  --book-bg: 22 24 28;            /* #16181C soft warm charcoal */
+  --book-surface: 30 32 37;       /* #1E2025 subtle note/callout tint */
+  --book-border: 50 48 43;        /* #32302B restrained warm hairline */
+  --book-ink: 230 225 214;        /* #E6E1D6 soft ivory ink */
+  --book-ink-secondary: 186 179 165; /* #BAB3A5 comfortable body ink */
+  --book-ink-muted: 146 139 126;  /* #928B7E quiet meta ink */
+  --book-accent: 207 176 118;     /* #CFB076 muted antique gold */
+  --book-accent-subtle: 42 37 28; /* #2A251C restrained gold wash */
+  --book-code-bg: 17 22 29;       /* #11161D distinct code surface */
 }
 
 @layer base {
@@ -150,5 +172,50 @@
 
   .shadow-panel {
     box-shadow: var(--shadow-panel);
+  }
+
+  .academia-book-page {
+    background-color: rgb(var(--book-bg));
+    border-color: rgb(var(--book-border));
+    color: rgb(var(--book-ink));
+    box-shadow: 0 1px 4px rgb(38 35 32 / 0.035);
+  }
+
+  .academia-section-title {
+    border-left: 3px solid rgb(var(--accent-primary));
+    padding-left: 0.625rem;
+    color: rgb(var(--text-primary));
+  }
+
+  [data-theme='dark'] .academia-book-page {
+    box-shadow: none;
+  }
+
+  .academia-book-prose {
+    font-family: Georgia, Cambria, 'Times New Roman', 'Noto Serif', serif;
+    font-size: 1rem;
+    line-height: 1.78;
+    color: rgb(var(--book-ink-secondary));
+    max-width: 70ch;
+  }
+
+  .academia-book-heading {
+    font-family: Georgia, Cambria, 'Times New Roman', 'Noto Serif', serif;
+    color: rgb(var(--book-ink));
+    letter-spacing: -0.01em;
+  }
+
+  .academia-book-callout {
+    background-color: rgb(var(--book-surface));
+    border-color: rgb(var(--book-border));
+    border-left: 3px solid rgb(var(--book-accent));
+    color: rgb(var(--book-ink));
+  }
+
+  .academia-book-inline-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+    background-color: rgb(var(--book-surface));
+    border-color: rgb(var(--book-border));
+    color: rgb(var(--book-ink));
   }
 }

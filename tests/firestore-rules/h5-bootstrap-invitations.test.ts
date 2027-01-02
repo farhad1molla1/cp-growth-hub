@@ -1,9 +1,12 @@
 import {
   assertFails,
   assertSucceeds,
-  initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
+import {
+  clearIsolatedFirestore,
+  createIsolatedRulesTestEnv,
+} from './rulesTestEnv';
 import {
   Timestamp,
   collection,
@@ -23,7 +26,6 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-const PROJECT_ID = 'demo-cp-growth-hub';
 const TEAM_ID = 'team-alpha';
 const OTHER_TEAM_ID = 'team-beta';
 
@@ -303,18 +305,11 @@ async function seedBaseline() {
 
 beforeAll(async () => {
   const rules = readFileSync(resolve(process.cwd(), 'firestore.rules'), 'utf8');
-  testEnv = await initializeTestEnvironment({
-    projectId: PROJECT_ID,
-    firestore: {
-      rules,
-      host: '127.0.0.1',
-      port: 8080,
-    },
-  });
+  testEnv = await createIsolatedRulesTestEnv(rules);
 });
 
 beforeEach(async () => {
-  await testEnv.clearFirestore();
+  await clearIsolatedFirestore(testEnv);
   await seedBaseline();
 });
 
@@ -697,17 +692,19 @@ describe('H5: Privacy, Team Practice & Audit Log boundaries', () => {
     );
   });
 
-  it('allows session creator and Admin to edit shared problems, denies other participants', async () => {
+  it('allows active members to add own problems (v0.2.2), and restricts editing others problems to creator and Admin', async () => {
     const creatorDb = authDb(CREATOR_UID, CREATOR_EMAIL, true);
     const adminDb = authDb(ADMIN_UID, ADMIN_EMAIL, true);
     const otherDb = authDb(MEMBER_UID, MEMBER_EMAIL, true);
     const probPath = `teams/${TEAM_ID}/sessions/sess-team-1/problems/prob-2`;
+    const memberProbPath = `teams/${TEAM_ID}/sessions/sess-team-1/problems/prob-member-own`;
 
-    await assertFails(
-      setDoc(doc(otherDb, probPath), {
-        title: 'Unauthorized Problem',
+    // Active member can add a problem attributed strictly to themselves
+    await assertSucceeds(
+      setDoc(doc(otherDb, memberProbPath), {
+        title: 'Member Added Problem',
         url: '',
-        order: 1,
+        order: 2,
         addedBy: MEMBER_UID,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -721,6 +718,14 @@ describe('H5: Privacy, Team Practice & Audit Log boundaries', () => {
         order: 1,
         addedBy: CREATOR_UID,
         createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+
+    // Other participant cannot edit the creator's problem
+    await assertFails(
+      updateDoc(doc(otherDb, probPath), {
+        title: 'Unauthorized Edit',
         updatedAt: serverTimestamp(),
       }),
     );

@@ -1,0 +1,302 @@
+[
+  {
+    "id": "m1-t1-01-concept",
+    "topicId": "m1-simulation-implementation",
+    "sectionType": "concept",
+    "heading": "What Direct Simulation Means",
+    "body": "## Core Idea\n**Direct simulation** means translating a problem's stated rules directly into executable steps and letting the program run those rules until a stopping condition is reached.\n\nInstead of searching for a clever formula right away, you faithfully model the process step by step. This is the right starting approach whenever:\n- The problem explicitly describes an operation to repeat.\n- The number of steps is small enough to execute within the time limit.\n- You want to understand how a process behaves before optimizing anything.\n\n## The Four Parts of Every Simulation\nEvery simulation program is built around four concrete elements:\n1. **State:** The minimal set of variables that completely describes where the process is right now. For a moving counter, the state may be a single number `x`.\n2. **Transition (Rule):** How the current state changes during one step. A transition can be unconditional or depend on a branch such as `if` / `else`.\n3. **Stopping Condition:** The exact condition that tells you when the simulation is finished (or the loop continuation condition that keeps it running).\n4. **Output / Termination:** What you record during each step or print after the loop stops.\n\n> Before writing a single line of C++, write down those four parts on paper: **State**, **Transition**, **Stop**, and **Output**. Almost every simulation bug comes from leaving one of them vague.\n\n## Translating a Problem Statement into Steps\nRead the statement sentence by sentence and ask:\n- What values are given at the start? Those initialize your **state**.\n- What phrase describes repeating an action (such as \"while\", \"until\", or \"repeat for each\")? That defines your **loop**.\n- Do multiple conditions apply in one step? Check whether they are mutually exclusive (`if` / `else if` / `else`) or sequential.\n- Should the starting value be printed or counted **before** the first update? Check the sample trace carefully.",
+    "codeSnippet": "#include <iostream>\nusing namespace std;\n\nint main() {\n    // Generic 4-part simulation skeleton\n    // Example countdown rule (NOT CSES 1068 Weird Algorithm)\n    long long state = 0;\n    cin >> state;\n\n    // Repeat while the stopping condition is NOT yet reached\n    while (state > 1) {\n        // Transition: update state according to the exact problem rule\n        if (state % 2 == 0) {\n            state = state / 2;\n        } else {\n            state = state - 1;\n        }\n    }\n\n    cout << state << \"\\n\";\n    return 0;\n}",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://cses.fi/problemset/task/1068"
+    ],
+    "order": 0,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m1-t1-02-intuition",
+    "topicId": "m1-simulation-implementation",
+    "sectionType": "intuition",
+    "heading": "Mental Model: Following Exact Rules & Loop Invariants",
+    "body": "## An Everyday Analogy\nThink of following a board-game turn card or a cooking timer. You do not invent shortcuts while learning the game — you look at the current board position (**state**), check the rule written on the card (**transition**), move your piece, and stop the moment a piece reaches the finish square (**stopping condition**).\n\nYour computer is fast and obedient, so it never gets bored following rules. Its only weakness is that it does **literally** what you type, not what you meant. If a rule says \"replace `n` with `n / 2` if `n` is even, otherwise replace `n` with `3 * n + 1`\", both updates must be mutually exclusive. Writing two separate `if` statements instead of `if` / `else` would accidentally apply the second rule to the *newly updated* value from the first rule!\n\n## Introducing Loop Invariants (Informally)\nA **loop invariant** is a simple statement about your variables that is:\n1. **True right before the loop starts** (after initialization).\n2. **Still true at the end of every loop iteration** (preserved by your transition).\n3. **Useful when the loop ends** (helps confirm your final answer is right).\n\nFor example, in a simulation that counts how many steps it took to move from a starting value `n` down to `1`:\n- **Invariant:** At the start of each iteration, `steps` equals the exact number of transitions already applied to reach the current value of `n`.\n- Before the loop: `0` transitions applied, so `steps == 0` is true.\n- During one iteration: we apply `1` transition to `n` and increment `steps` by `1`, so the statement stays true.\n- When `n == 1` and the loop stops: `steps` equals the total number of transitions applied.\n\n> You do not need formal mathematical proofs yet. Just practice asking one quick question about every loop you write: **\"What is always true about my variables at the top of this loop?\"**",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [],
+    "order": 1,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m1-t1-03-worked-examples",
+    "topicId": "m1-simulation-implementation",
+    "sectionType": "worked_examples",
+    "heading": "Worked Example: Tracing the Collatz Process",
+    "body": "## The Rules\nStart with a positive integer `n`. Repeat the following until `n` becomes `1`:\n- If `n` is **even**, replace `n` with `n / 2`.\n- If `n` is **odd**, replace `n` with `3 * n + 1`.\n\nEvery value visited — including the starting value and the final `1` — is part of the sequence.\n\n## Step-by-Step Trace for `n = 6`\n1. **Start (before any update):** `n = 6`. Output so far: `6`. Is `n == 1`? No.\n2. **Step 1:** `6` is even, so `n = 6 / 2 = 3`. Output so far: `6 3`. Is `n == 1`? No.\n3. **Step 2:** `3` is odd, so `n = 3 * 3 + 1 = 10`. Output so far: `6 3 10`. Is `n == 1`? No.\n4. **Step 3:** `10` is even, so `n = 10 / 2 = 5`. Output so far: `6 3 10 5`. Is `n == 1`? No.\n5. **Step 4:** `5` is odd, so `n = 3 * 5 + 1 = 16`. Output so far: `6 3 10 5 16`. Is `n == 1`? No.\n6. **Step 5:** `16` is even, so `n = 16 / 2 = 8`. Output so far: `6 3 10 5 16 8`. Is `n == 1`? No.\n7. **Step 6:** `8` is even, so `n = 8 / 2 = 4`. Output so far: `6 3 10 5 16 8 4`. Is `n == 1`? No.\n8. **Step 7:** `4` is even, so `n = 4 / 2 = 2`. Output so far: `6 3 10 5 16 8 4 2`. Is `n == 1`? No.\n9. **Step 8:** `2` is even, so `n = 2 / 2 = 1`. Output so far: `6 3 10 5 16 8 4 2 1`. Is `n == 1`? **Yes — stop!**\n\n## Checking the Boundary Case `n = 1`\n- **Start:** `n = 1`. Print `1`.\n- Check the stopping condition: `n == 1` is already true, so perform **0** transitions.\n- Final output: `1`.\n\nNotice how printing `n` *before* deciding whether to loop handles both `n = 6` and `n = 1` cleanly without duplicating the final value or accidentally applying `3 * 1 + 1 = 4`.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://cses.fi/problemset/task/1068"
+    ],
+    "order": 2,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m1-t1-04-cpp-implementation",
+    "topicId": "m1-simulation-implementation",
+    "sectionType": "cpp_implementation",
+    "heading": "Clean C++ Implementation & Choosing the Right Loop",
+    "body": "## Choosing `while` vs `for`\n- Use a **`for` loop** when you know the number of iterations up front (for example, repeating an action exactly `k` times).\n- Use a **`while` loop** when you stop based on a changing **condition** and do not know in advance how many steps it will take — such as waiting until a value reaches `1`.\n\n## Walkthrough of the Implementation\n1. **Use `long long` for the state.** The countdown example below only decreases `n`. The `long long` recommendation is especially important for growing simulations such as Collatz, where `3 * n + 1` can exceed the range of a 32-bit `int` (up to about `2 * 10^9`), whereas `long long` safely holds values up to about `9 * 10^18`.\n2. **Initialize and check the loop condition.** Here the simulation example tracks a halving-and-subtracting countdown that prints every state visited, demonstrating the exact **print current → update → stop when done** pattern.\n3. **Print the final state cleanly.** Print the current value inside the loop before updating it, and print the final target value once after the loop to avoid duplicate values or trailing spaces.\n4. **Use `if` / `else` for mutually exclusive rules.** Never write two separate `if` statements when a single step should apply only one rule.\n\n## Key Habit: Verify Termination\nBefore running a `while` loop, ask: **\"What changes on every iteration so that the condition will eventually become false?\"** In the code below, `n` strictly decreases on every step when `n > 1`, so termination is guaranteed.\n\n> Fast I/O (`ios::sync_with_stdio(false); cin.tie(nullptr);`) is not strictly required for tiny outputs, but adding it consistently builds a good habit for later problems with large inputs.",
+    "codeSnippet": "#include <iostream>\nusing namespace std;\n\n// Example simulation: reduce n to 1 by applying:\n// - if n is even: divide by 2\n// - if n is odd: subtract 1\n// Prints every visited value and counts the total number of steps.\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long n;\n    if (!(cin >> n)) {\n        return 0;\n    }\n\n    long long steps = 0;\n\n    // Loop invariant: `steps` equals the exact number of updates\n    // already applied to reach the current value of `n`.\n    while (n > 1) {\n        cout << n << ' ';\n        if (n % 2 == 0) {\n            n /= 2;\n        } else {\n            n -= 1;\n        }\n        steps++;\n    }\n\n    cout << n << \"\\n\";\n    // steps now equals the total transitions executed.\n    return 0;\n}",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://cses.fi/problemset/task/1068"
+    ],
+    "order": 3,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m1-t1-05-complexity-analysis",
+    "topicId": "m1-simulation-implementation",
+    "sectionType": "complexity_analysis",
+    "heading": "Counting Steps: Time & Space Complexity of Simulations",
+    "body": "## Two Questions for Every Simulation\nTo estimate whether a simulation will run fast enough, separate two ideas:\n1. **How many iterations does the loop run?** Call that count `S` (the number of simulation steps).\n2. **How much work happens inside one iteration?** In simple arithmetic simulations, one iteration does a few additions, divisions, or comparisons — constant work, written `O(1)`.\n\nTotal time complexity is:\n- **Total work = (number of iterations) × (cost per iteration) = `O(S)`** when each step is `O(1)`.\n\n## Auxiliary Space Complexity\n**Auxiliary space** is the extra memory your program uses beyond storing the input. In a direct simulation that updates a single `long long n` and prints each value immediately instead of saving the whole sequence in a container, you only keep a handful of variables — that is **`O(1)` auxiliary space**.\n\n## Connecting to CSES 1068 — Weird Algorithm\n- The starting input satisfies `1 <= n <= 10^6`.\n- Each step performs only one parity check (`n % 2 == 0`), one arithmetic update (`n / 2` or `3 * n + 1`), and one print — `O(1)` work per step.\n- For all `n <= 10^6`, the Collatz sequence takes at most a few hundred steps (specifically at most ~525 steps for inputs up to `10^6`), which finishes almost instantaneously.\n- Even though the *number of steps* is small, **intermediate values** can temporarily grow much larger than `10^6` (into the tens of billions for some starting values in this range). Always separate **step count** (time) from **value magnitude** (integer type range!).\n\n> In competitive programming, a common rule of thumb is roughly `10^8` simple operations per second. A simulation of hundreds or even millions of `O(1)` steps finishes comfortably under a 1-second limit.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://cses.fi/problemset/task/1068"
+    ],
+    "order": 4,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m1-t1-06-common-mistakes",
+    "topicId": "m1-simulation-implementation",
+    "sectionType": "common_mistakes",
+    "heading": "Common Mistakes & Edge Cases in Simulation",
+    "body": "## 1. Two Separate `if` Statements Instead of `if` / `else`\nWhen a rule says \"if even do A, otherwise do B\", writing two independent `if` blocks lets the program execute A *and then immediately check B on the new value*. Always use `if` / `else` for mutually exclusive transitions.\n\n## 2. Wrong Stopping Condition\n- Stopping one step **too early** (e.g., forgetting to print the final `1`).\n- Stopping one step **too late** (e.g., using `while (n >= 1)` when `n == 1` should terminate, which causes an infinite loop `1 -> 4 -> 2 -> 1 -> ...`).\n\n## 3. Updating State in the Wrong Order\nIf you print `n` *after* updating it inside the loop, you miss the starting value unless you printed it beforehand. Decide cleanly whether each iteration prints **before** updating (with one final print after the loop) or prints the initial value first and then prints inside the loop after each update.\n\n## 4. Using 32-bit `int` Instead of 64-bit `long long`\nEven when the input fits inside `int`, repeated multiplication can overflow 32-bit signed range (`-2,147,483,648` to `2,147,483,647`), producing negative garbage values and infinite loops.\n\n## 5. Missing Smallest / Boundary Edge Cases\nAlways hand-trace at least three cases before submitting:\n- **Minimum input** (e.g., `n = 1` — should perform `0` transitions).\n- **Small even input** (e.g., `n = 2`).\n- **Small odd input** (e.g., `n = 3` — exercises the growth branch).\n\n## 6. Accidental Infinite Loops\nIf your loop condition never becomes false for some valid input (for example, forgetting to update `state` on one branch), the judge returns **Time Limit Exceeded (TLE)**. Trace every branch to verify it makes progress.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://cses.fi/problemset/task/1068"
+    ],
+    "order": 5,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m1-t1-07-guided-practice",
+    "topicId": "m1-simulation-implementation",
+    "sectionType": "guided_practice",
+    "heading": "Guided Practice: CSES 1068 — Weird Algorithm",
+    "body": "## Problem Summary\nGiven a positive integer `n` (`1 <= n <= 10^6`), repeatedly transform it until it equals `1`:\n- If `n` is even, divide it by `2`.\n- If `n` is odd, multiply it by `3` and add `1`.\n\nOutput a single line containing every value `n` takes, from the initial input through the final `1`, separated by spaces.\n\n## Sample Trace (`n = 3`)\n`3 -> 10 -> 5 -> 16 -> 8 -> 4 -> 2 -> 1`\n\nOutput: `3 10 5 16 8 4 2 1`\n\n### Before You Solve\n- **Concept to recall:** Direct simulation using a `while` loop, mutually exclusive `if` / `else` updates, and 64-bit integer range (`long long`).\n- **Hint 1:** Write down the four simulation parts (State, Transition, Stop, Output) and make sure you handle `n = 1` without entering the update branch.\n- **Hint 2:** Check how large `n` can temporarily grow when the odd branch (`3 * n + 1`) runs repeatedly on inputs up to `10^6`. Does a 32-bit `int` stay safe?\n\n> Work through the logic yourself before opening any editorial. If you do check a reference solution later, close it and reimplement the program from scratch.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://cses.fi/problemset/task/1068"
+    ],
+    "order": 6,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m1-t1-08-independent-practice",
+    "topicId": "m1-simulation-implementation",
+    "sectionType": "independent_practice",
+    "heading": "Independent Practice: Fresh Solve of CSES 1068",
+    "body": "## Your Task\nOpen **CSES 1068 — Weird Algorithm** and implement a fresh, complete C++ solution on your own without looking back at any code snippets from earlier sections.\n\n## Recommended Workflow\n1. Read the statement directly on CSES and verify input/output format and constraints.\n2. Write a 4-line comment at the top of your file naming your **state**, **transition**, **stopping condition**, and **loop invariant**.\n3. Compile and test locally on `n = 1`, `n = 2`, `n = 3`, and a larger starting value such as `n = 113383` (this tests whether your chosen integer type overflows!).\n4. Submit on CSES.\n5. Record your honest status in your CP Academia Problem Bank entry (`Solved independently`, `Solved with hint`, or `Solved after editorial`).\n\n## What Demonstrates Independent Understanding\n- You picked `long long` *before* hitting a Wrong Answer or Time Limit Exceeded.\n- Your loop handles `n = 1` cleanly with zero extra transitions.\n- You did not copy any template line by line — you can explain why every line exists.\n- You can state the time complexity in terms of step count `S` and confirm the auxiliary space is `O(1)`.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://cses.fi/problemset/task/1068"
+    ],
+    "order": 7,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m1-t1-09-challenge",
+    "topicId": "m1-simulation-implementation",
+    "sectionType": "challenge",
+    "heading": "Challenge: Energy Relay Simulation",
+    "body": "## Problem Statement\nA small battery starts with energy level `E`. At each minute `t = 1, 2, 3, ...`, it follows the **first matching** rule below:\n1. If `E` is divisible by `3`, it sends a strong pulse: `E` becomes `E / 3`.\n2. Else if `E` is even, it recharges moderately: `E` becomes `E + 5`.\n3. Otherwise (`E` is odd and not divisible by `3`), it loses `2` units: `E` becomes `E - 2`.\n\nThe simulation stops as soon as `E <= 1` **or** after `K` minutes have elapsed — whichever happens first.\n\n## Input & Output\n- **Input:** Two integers `E` and `K` (`1 <= E <= 10^9`, `0 <= K <= 10^6`).\n- **Output:** Two integers separated by a space: the final energy level `E` and the exact number of minutes simulated.\n\n## Small Example\n- **Input:** `E = 4, K = 5`\n- Minute 1: `4` is not divisible by `3`, even → `E = 4 + 5 = 9`.\n- Minute 2: `9` is divisible by `3` → `E = 9 / 3 = 3`.\n- Minute 3: `3` is divisible by `3` → `E = 3 / 3 = 1`.\n- Now `E <= 1`, so stop after `3` minutes even though `K = 5`.\n- **Output:** `1 3`\n\n### Before You Solve\n- **Concept to recall:** Ordered mutually exclusive rules (`if` / `else if` / `else`), compound stopping conditions, and tracking a loop invariant.\n- **Hint 1:** Notice that the simulation has **two** stopping triggers. Write the loop condition for when it should *keep running* carefully.\n- **Hint 2:** State your rule order explicitly — what happens when `E = 6` (divisible by both `3` and `2`)? Use `int` or `long long`, and explain why `E` remains safely bounded here even though one rule increases it by `5`.\n\n## What You Must Identify Before Coding\n- State variables\n- Exact transition order\n- Loop continuation condition (and why `K = 0` works)\n- Time and auxiliary space complexity in terms of `K`",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [],
+    "order": 8,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m1-t1-10-assessment-guidance",
+    "topicId": "m1-simulation-implementation",
+    "sectionType": "assessment_guidance",
+    "heading": "Topic Readiness & Assessment Guidance",
+    "body": "## How to Assess Your Mastery\nEvaluate your honest ability across all four CP Academia dimensions:\n1. **Conceptual:** Can you clearly name the state, transition, stopping condition, and an informal loop invariant for an unfamiliar simulation rule?\n2. **Implementation:** Can you translate mutually exclusive rules into clean `if` / `else if` / `else` code inside a `while` loop with an appropriate integer type (`long long` when values may grow)?\n3. **Independent:** Did you solve **CSES 1068 — Weird Algorithm** without copying code, and did you attempt the **Energy Relay Simulation** challenge independently?\n4. **Transfer:** Can you handle a brand-new simulation with two stopping conditions (like energy limit and time limit) and still avoid off-by-one and edge-case bugs?\n\n## Readiness Criteria to Move to Topic 2\nYou are ready to move to **Array & String Traversal Fluency** when you can:\n- Correctly trace a multi-step simulation by hand on small and boundary inputs (`n = 1`, `K = 0`).\n- Choose `while` vs `for` with a clear reason.\n- Explain time complexity (`O(steps)`) and auxiliary space (`O(1)`) accurately.\n- Distinguish **assisted** understanding (reading a walkthrough or hint) from **independent** ability (solving cleanly from a blank editor).\n\n> Record an honest self-assessment in **My Progress**. If you needed hints or an editorial on CSES 1068, mark your status accordingly and queue a short revision in **Review & Mistakes** so you re-solve it cold in a few days.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://cses.fi/problemset/task/1068"
+    ],
+    "order": 9,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m1-t2-01-concept",
+    "topicId": "m1-arrays-strings-scans",
+    "sectionType": "concept",
+    "heading": "Array & String Traversal Fundamentals",
+    "body": "## Core Idea\nMost competitive programming problems give you a **sequence** of data — a list of integers or a string of characters — and ask you to compute a summary from it. **Traversal** (also called a **linear scan**) means visiting each element of that sequence one by one in order.\n\n## Zero-Based Indexing\nIn C++, both `vector` and `string` are **zero-based**:\n- If a sequence has length `n`, its valid indices are **`0, 1, 2, ..., n - 1`**.\n- The **first** element is at index `0`.\n- The **last** element is at index `n - 1` (never `n`!).\n- Accessing index `n` or index `-1` is **out of bounds** (undefined behavior — may crash or read garbage).\n\n## Sequential Scans & Tracking State\nAs your loop moves from left to right across the sequence, you keep a small set of **tracking variables** that summarize everything you have seen so far. Common examples:\n- **Count:** How many elements satisfy a condition (e.g., equal to a target character).\n- **Sum / Total:** Running sum of all elements visited so far.\n- **Maximum / Minimum:** Largest or smallest value seen so far.\n- **Current Run Length:** How many consecutive elements match the previous one.\n\n> Think of the loop as updating your summary **one element at a time**. At step `i`, you only need to combine element `i` with your summary of elements `0 .. i - 1`.\n\n## Choosing the Right Traversal Style\n- Use a **range-based `for` loop** (`for (int x : a)`) when you only need each element's *value*.\n- Use an **indexed `for` loop** (`for (int i = 0; i < n; i++)`) when you need the *position* `i` or need to compare an element with its neighbor `i - 1` or `i + 1`.",
+    "codeSnippet": "#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\n\nint main() {\n    vector<int> a = {4, 7, 2, 7, 9};\n    int n = static_cast<int>(a.size());\n\n    // Valid indices are 0, 1, ..., n - 1\n    for (int i = 0; i < n; i++) {\n        cout << \"a[\" << i << \"] = \" << a[i] << \"\\n\";\n    }\n\n    string s = \"ATTC\";\n    for (char c : s) {\n        cout << c << ' ';\n    }\n    cout << \"\\n\";\n    return 0;\n}",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://en.cppreference.com/w/cpp/container/vector",
+      "https://en.cppreference.com/w/cpp/string/basic_string"
+    ],
+    "order": 0,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m1-t2-02-intuition",
+    "topicId": "m1-arrays-strings-scans",
+    "sectionType": "intuition",
+    "heading": "Mental Model: One Careful Walk Through the Sequence",
+    "body": "## The Notebook Analogy\nImagine walking along a row of numbered lockers from left to right, holding a tiny sticky note. You can only look at the locker directly in front of you — you cannot see the whole row at once.\n\nIf someone asks you for the tallest item, the count of blue books, or the longest streak of identical stickers:\n- You do **not** need to walk back to locker `0` over and over again.\n- You simply update your sticky note each time you inspect the next locker.\n- By the time you pass the last locker, your sticky note already holds the answer!\n\n## Why One Pass Beats Repeated Scans\nA beginner instinct is sometimes to re-scan the whole sequence from every position `i`. For `n = 100,000` elements, re-scanning for every starting point takes roughly `100,000 * 100,000 = 10^10` steps — far too slow for a 1-second limit.\n\nBy keeping just **one or two summary variables** (for example, `current_run` and `best_run`), a single careful walk visits each element **once**: `100,000` steps — finished in milliseconds.\n\n## Keep Your Summary Meaning Crystal Clear\nFor every tracking variable, state in plain English what it holds *after* processing index `i`:\n- `best_max`: the maximum value among `a[0 .. i]`.\n- `cur_streak`: the length of the run of identical characters *ending at* index `i`.\n- `best_streak`: the longest run of identical characters seen *anywhere* in `s[0 .. i]`.\n\n> When your variable names match their exact meaning, off-by-one bugs become much easier to spot before you even compile.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [],
+    "order": 1,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m1-t2-03-worked-examples",
+    "topicId": "m1-arrays-strings-scans",
+    "sectionType": "worked_examples",
+    "heading": "Worked Examples: Counting, Maximum & Longest Run",
+    "body": "## Example 1 — Counting Occurrences of a Character\nCount how many times `'A'` appears in `s = \"ABACAA\"`.\n- Initialize `count = 0`.\n- `i = 0 ('A')`: matches → `count = 1`.\n- `i = 1 ('B')`: skip → `count = 1`.\n- `i = 2 ('A')`: matches → `count = 2`.\n- `i = 3 ('C')`: skip → `count = 2`.\n- `i = 4 ('A')`: matches → `count = 3`.\n- `i = 5 ('A')`: matches → `count = 4`.\n- Final answer: `4`.\n\n## Example 2 — Finding the Maximum Element\nFind the maximum in `a = {-5, -2, -9, -1}`.\n- **Important:** Do *not* initialize `best = 0`! All elements are negative, so `0` would be a wrong answer.\n- Initialize `best = a[0] = -5` (safe whenever `n >= 1`).\n- `i = 1 (-2)`: `-2 > -5` → `best = -2`.\n- `i = 2 (-9)`: `-9 > -2` is false → `best = -2`.\n- `i = 3 (-1)`: `-1 > -2` → `best = -1`.\n- Final answer: `-1`.\n\n## Example 3 — Longest Consecutive Repetition in a String\nFind the longest run of equal consecutive characters in `s = \"ABBCCCA\"`.\n- Initialize `cur = 1`, `best = 1` (the first character `'A'` already forms a run of length `1`).\n- `i = 1 ('B')`: `'B' != 'A'` → reset `cur = 1`, `best = 1`.\n- `i = 2 ('B')`: `'B' == 'B'` → `cur = 2`, `best = max(1, 2) = 2`.\n- `i = 3 ('C')`: `'C' != 'B'` → reset `cur = 1`, `best = 2`.\n- `i = 4 ('C')`: `'C' == 'C'` → `cur = 2`, `best = 2`.\n- `i = 5 ('C')`: `'C' == 'C'` → `cur = 3`, `best = max(2, 3) = 3`.\n- `i = 6 ('A')`: `'A' != 'C'` → reset `cur = 1`, `best = 3`.\n- Final answer: `3` (from `\"CCC\"`).\n\nNotice how `i` starts at `1` so comparing `s[i]` with `s[i - 1]` is always inside valid bounds `0 .. n - 1`.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://cses.fi/problemset/task/1069"
+    ],
+    "order": 2,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m1-t2-04-cpp-implementation",
+    "topicId": "m1-arrays-strings-scans",
+    "sectionType": "cpp_implementation",
+    "heading": "Using vector and string Safely in C++",
+    "body": "## `vector<int>` and `string` Basics\n- `vector<int> a(n);` creates a dynamic array of `n` integers indexed `0` through `n - 1`.\n- `string s;` holds a sequence of characters indexed `0` through `s.size() - 1`.\n- Reading into them is straightforward: `cin >> a[i];` inside a `for` loop, or `cin >> s;` for a single whitespace-free string.\n\n## Safe Index Handling\n1. Use `int n = static_cast<int>(a.size());` (or `s.size()`) before loops involving `i - 1` so you never accidentally underflow an unsigned `size_t` value when `n == 0`.\n2. Guard empty inputs before reading `a[0]` or `s[0]` (e.g., `if (s.empty()) return 0;`).\n3. When comparing neighboring elements `s[i]` and `s[i - 1]`, start the loop at **`i = 1`** and stop at **`i < n`**. That guarantees both `i` and `i - 1` are valid.\n\n## Walkthrough of the Code Below\nThe snippet demonstrates all three foundational scans side by side:\n- **Range-based loop** for counting `'A'` (no index needed).\n- **Indexed loop from `i = 1`** for tracking the maximum value starting from `a[0]`.\n- **Indexed loop from `i = 1`** for comparing each character with the previous character.\n\n> Keep each helper small and clear. When debugging, printing `i`, the current element, and your tracking variables for a tiny input immediately reveals where your state diverges from your hand trace.",
+    "codeSnippet": "#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\n\nint countCharA(const string& s) {\n    int count = 0;\n    for (char c : s) {\n        if (c == 'A') {\n            count++;\n        }\n    }\n    return count;\n}\n\nint findMax(const vector<int>& a) {\n    int n = static_cast<int>(a.size());\n    int best = a[0]; // caller ensures n >= 1\n    for (int i = 1; i < n; i++) {\n        if (a[i] > best) {\n            best = a[i];\n        }\n    }\n    return best;\n}\n\nint countAdjacentMatches(const string& s) {\n    int n = static_cast<int>(s.size());\n    int matches = 0;\n    // Start at i = 1 so s[i - 1] is always valid\n    for (int i = 1; i < n; i++) {\n        if (s[i] == s[i - 1]) {\n            matches++;\n        }\n    }\n    return matches;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    vector<int> a = {-5, -2, -9, -1};\n    string s = \"AABBA\";\n\n    if (!a.empty()) {\n        cout << \"max = \" << findMax(a) << \"\\n\";\n    }\n    cout << \"count('A') = \" << countCharA(s) << \"\\n\";\n    cout << \"adjacent matches = \" << countAdjacentMatches(s) << \"\\n\";\n    return 0;\n}",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://en.cppreference.com/w/cpp/container/vector",
+      "https://en.cppreference.com/w/cpp/string/basic_string"
+    ],
+    "order": 3,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m1-t2-05-complexity-analysis",
+    "topicId": "m1-arrays-strings-scans",
+    "sectionType": "complexity_analysis",
+    "heading": "Linear Time O(n) & Auxiliary Space",
+    "body": "## What `O(n)` Means\nIf a sequence has `n` elements and your loop visits each element once, doing a constant number of operations (`O(1)`) per element, the runtime grows **directly in proportion to `n`**. We write that as **`O(n)`** (linear time).\n\nCompare how fast operations grow when `n` increases:\n- For `n = 10`: single scan ≈ `10` steps; nested double scan ≈ `100` steps.\n- For `n = 1,000`: single scan ≈ `1,000` steps; nested double scan ≈ `1,000,000` steps.\n- For `n = 200,000`: single scan ≈ `200,000` steps (instant); nested double scan ≈ `40,000,000,000` steps (Time Limit Exceeded!).\n\n## Auxiliary Space\n- Storing the input `vector<int>` of size `n` or `string` of length `n` uses `O(n)` input space.\n- If your computation only tracks a few scalar variables (like `best`, `cur`, `sum`, or `prev`), the **extra (auxiliary) space** is **`O(1)`**.\n- When you do not even need to revisit earlier elements, you can sometimes read each number directly into a variable and process it on the fly — using `O(1)` total memory!\n\n## Connecting to M1 CSES Problems\nIn `cses-1069` (`n <= 10^6`), `cses-1083` (`n <= 2 * 10^5`), and `cses-1094` (`n <= 2 * 10^5`), a single `O(n)` pass finishes comfortably within 1 second. An unnecessary nested loop would time out immediately.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://cses.fi/problemset/task/1069",
+      "https://cses.fi/problemset/task/1083",
+      "https://cses.fi/problemset/task/1094"
+    ],
+    "order": 4,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m1-t2-06-common-mistakes",
+    "topicId": "m1-arrays-strings-scans",
+    "sectionType": "common_mistakes",
+    "heading": "Common Mistakes & Edge Cases in Sequence Scans",
+    "body": "## 1. Off-by-One Loop Boundaries\nWriting `for (int i = 0; i <= n; i++)` accesses `a[n]`, which does **not** exist. Always use `i < n` for zero-based containers of length `n`.\n\n## 2. Invalid Neighbor Access (`i - 1` or `i + 1`)\n- Accessing `s[i - 1]` when `i == 0` reads index `-1` (out of bounds).\n- Accessing `s[i + 1]` when `i == n - 1` reads index `n` (out of bounds).\n- Fix: Start at `i = 1` when reading `i - 1`, or stop at `i < n - 1` when reading `i + 1`.\n\n## 3. Confusing Size with Last Valid Index\nFor a string of length `5`, `s.size()` is `5`, while the last valid character is `s[4]` (`s[s.size() - 1]`).\n\n## 4. Wrong Initial Value for Tracking Variables\n- Initializing `best_max = 0` breaks when all numbers are negative.\n- Initializing `best_run = 0` breaks on a single-character string if your loop starts at `i = 1` and never executes!\n- Initializing `sum` as `int` instead of `long long` overflows when summing up to `2 * 10^5` large numbers.\n\n## 5. Forgetting to Update `best` on the Final Element\nIf you only update `best = max(best, cur)` when a streak *breaks*, a winning streak that reaches the very end of the string is missed. Updating `best` on **every** step (or once more after the loop) avoids this trap.\n\n## 6. Ignoring Single-Element or Empty Inputs\nAlways trace `n = 1` (and `n = 0` if allowed by constraints) by hand before submitting.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://en.cppreference.com/w/cpp/container/vector",
+      "https://en.cppreference.com/w/cpp/string/basic_string"
+    ],
+    "order": 5,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m1-t2-07-guided-practice",
+    "topicId": "m1-arrays-strings-scans",
+    "sectionType": "guided_practice",
+    "heading": "Guided Practice: CSES 1069 — Repetitions",
+    "body": "## Problem Summary\nYou are given a DNA string containing characters from `A`, `C`, `G`, and `T` (length `1 <= n <= 10^6`). Find the length of the **longest contiguous substring** consisting of only one repeated character.\n\n## Small Example\n- Input: `ATTCGGGA`\n- Output: `3` (because `GGG` has length `3`).\n\n### Before You Solve\n- **Concept to recall:** Single-pass string traversal with neighbor comparison (`s[i]` vs `s[i - 1]`) and two tracking variables (`current` run length and `best` run length seen so far).\n- **Hint 1:** Start both `current` and `best` at `1` (since `n >= 1`), then scan from index `i = 1` to `n - 1`. Decide what happens to `current` when `s[i] == s[i - 1]` versus when it differs.\n- **Hint 2:** Make sure a longest run that ends at the **very last character** (for example, `ACCC` or `AAAA`) is still counted in `best`.\n\n> Test your code mentally on `A`, `AAAA`, `ACGT`, and `AAATTT` before submitting. Close any reference afterward and reimplement cleanly on your own.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://cses.fi/problemset/task/1069"
+    ],
+    "order": 6,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m1-t2-08-independent-practice",
+    "topicId": "m1-arrays-strings-scans",
+    "sectionType": "independent_practice",
+    "heading": "Independent Practice: Missing Number & Increasing Array",
+    "body": "## Problem 1 — CSES 1083: Missing Number\n- **Learning purpose:** Practice traversing `n - 1` numbers and accumulating summary information without storing extra helper arrays unnecessarily.\n- **Key constraint watch:** `2 <= n <= 2 * 10^5`. Think carefully about the maximum possible sum of `1 + 2 + ... + n` — does it fit in a 32-bit `int`?\n\n### Before You Solve (CSES 1083)\n- **Concept to recall:** Single-pass accumulation and 64-bit integer arithmetic (`long long`).\n- **Hint 1:** You know what the total sum of *all* integers from `1` to `n` should be; compare it with the sum of the `n - 1` integers you read.\n- **Hint 2:** Compare the expected sum of the numbers from `1` through `n` with the sum of the values you read. Think about how to calculate that expected sum safely.\n\n## Problem 2 — CSES 1094: Increasing Array\n- **Learning purpose:** Practice sequential state tracking where each element's required adjustment depends on the **previous element's final value** (not just its original input value).\n- **Key constraint watch:** `1 <= n <= 2 * 10^5`, values up to `10^9`. Total moves can easily exceed 32-bit `int`, so accumulate your answer in `long long`.\n\n### Before You Solve (CSES 1094)\n- **Concept to recall:** Sequential traversal comparing each element with the running previous value.\n- **Hint 1:** When comparing the current value with the previous one, should you compare it with the original previous input or the value required after earlier adjustments?\n- **Hint 2:** If the current value is too small, how could you determine the number of increments needed without changing the original problem's order?\n\n> Attempt both problems independently and log your honest status (`Solved independently` / `Solved with hint` / `Solved after editorial`) plus any mistake takeaways in your Problem Bank entries.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://cses.fi/problemset/task/1083",
+      "https://cses.fi/problemset/task/1094"
+    ],
+    "order": 7,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m1-t2-09-challenge",
+    "topicId": "m1-arrays-strings-scans",
+    "sectionType": "challenge",
+    "heading": "Challenge: Longest Non-Decreasing Segment",
+    "body": "## Problem Statement\nGiven an array of `n` integers, find the length of the **longest contiguous segment** where every element is greater than or equal to the element immediately before it.\n\nFormally, a segment `a[l .. r]` is non-decreasing if `a[i] >= a[i - 1]` for every `i` from `l + 1` to `r`.\n\n## Input & Output\n- **Input:** First line has integer `n` (`1 <= n <= 2 * 10^5`). Second line has `n` integers `a[0], a[1], ..., a[n - 1]` (`-10^9 <= a[i] <= 10^9`).\n- **Output:** One integer: the length of the longest contiguous non-decreasing segment.\n\n## Small Example\n- **Input:**\n`7`\n`3 5 5 2 4 6 1`\n- The non-decreasing segments are `[3, 5, 5]` (length `3`), `[2, 4, 6]` (length `3`), and `[1]` (length `1`).\n- **Output:** `3`\n\n### Before You Solve\n- **Concept to recall:** Single-pass traversal comparing `a[i]` with `a[i - 1]`, similar in shape to counting consecutive equal characters in CSES 1069.\n- **Hint 1:** Notice that equal neighbors count as **non-decreasing** (`>=`, not strictly `>`). Check negative values and `n = 1`.\n- **Hint 2:** Do you actually need to store the entire array to compare each value with the previous one? Think about what information must remain available as you scan forward.\n\n## What to Think About\n- What should `cur_len` and `best_len` be initialized to?\n- What happens if the entire array is strictly decreasing (e.g., `10 7 3 1`)?\n- Does your code handle the longest segment appearing at the very end of the array?",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [],
+    "order": 8,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m1-t2-10-assessment-guidance",
+    "topicId": "m1-arrays-strings-scans",
+    "sectionType": "assessment_guidance",
+    "heading": "M1 Readiness & Assessment Guidance",
+    "body": "## How to Assess Your Mastery\nCheck yourself honestly on all four CP Academia dimensions:\n1. **Conceptual:** Can you explain zero-based indexing, loop invariants for scans, and why `O(n)` single-pass traversal replaces unnecessary repeated scans?\n2. **Implementation:** Can you write clean `vector<int>` and `string` loops (both range-based and indexed from `i = 1`) without out-of-bounds access or wrong initial values?\n3. **Independent:** Did you solve **CSES 1069**, **CSES 1083**, **CSES 1094**, and the **Longest Non-Decreasing Segment** challenge cleanly on your own?\n4. **Transfer:** Given a brand-new single-pass counting or streak task, can you design the tracking variables and handle `n = 1`, negative values, and `long long` totals on the first try?\n\n## Milestone M1 Readiness Criteria\nYou are ready to move on to **M2 (Complexity & Mathematical Patterns)** when:\n- You consistently use `0 <= i < n` and safe neighbor bounds (`i = 1` for `i - 1`).\n- You initialize `max`/`min` and `run` tracking variables safely for negative and single-element inputs.\n- You spot 32-bit overflow risks in sums and accumulators *before* submitting.\n- You can explain the time and auxiliary space complexity of every M1 solution you wrote.\n\n> Update your honest mastery ratings in **My Progress**. Any problem where you needed hints or an editorial should be marked as assisted and scheduled in **Review & Mistakes** for a fresh independent re-solve.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://cses.fi/problemset/task/1069",
+      "https://cses.fi/problemset/task/1083",
+      "https://cses.fi/problemset/task/1094"
+    ],
+    "order": 9,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  }
+]

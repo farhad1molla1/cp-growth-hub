@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { AppShell } from '../components/layout/AppShell';
 import { BrandMark } from '../components/layout/BrandMark';
 import { Button } from '../components/ui/Button';
@@ -12,6 +12,13 @@ import { SignInView } from '../features/auth/SignInView';
 import { VerificationRequiredView } from '../features/auth/VerificationRequiredView';
 import { PulseView } from '../features/pulse/PulseView';
 import type { AppRoute } from './navigation';
+import { formatRouteHash, parseRouteFromHash } from './routePersistence';
+
+const AcademiaView = lazy(() =>
+  import('../features/academia/AcademiaView').then((mod) => ({
+    default: mod.AcademiaView,
+  })),
+);
 
 interface ArenaTarget {
   tab: ArenaTab;
@@ -20,13 +27,41 @@ interface ArenaTarget {
 
 function AuthenticatedWorkspace() {
   const { status, access, errorMessage, signOut } = useAuth();
-  const [activeRoute, setActiveRoute] = useState<AppRoute>('pulse');
+  const [activeRoute, setActiveRoute] = useState<AppRoute>(() =>
+    typeof window !== 'undefined'
+      ? parseRouteFromHash(window.location.hash)
+      : 'pulse',
+  );
   const [arenaTarget, setArenaTarget] = useState<ArenaTarget | null>(null);
   const [workspaceWide, setWorkspaceWide] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onHashChange = () => {
+      setActiveRoute(parseRouteFromHash(window.location.hash));
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  const syncHash = (route: AppRoute) => {
+    if (typeof window === 'undefined') return;
+    const targetHash = formatRouteHash(route);
+    if (window.location.hash !== targetHash) {
+      window.history.replaceState(null, '', targetHash);
+    }
+  };
 
   const handleOpenChallenge = (challengeId: string) => {
     setArenaTarget({ tab: 'challenges', challengeId });
     setActiveRoute('arena');
+    syncHash('arena');
+  };
+
+  const handleOpenArena = (tab: ArenaTab) => {
+    setArenaTarget({ tab });
+    setActiveRoute('arena');
+    syncHash('arena');
   };
 
   const handleSelectRoute = (route: AppRoute) => {
@@ -35,6 +70,7 @@ function AuthenticatedWorkspace() {
       setWorkspaceWide(false);
     }
     setActiveRoute(route);
+    syncHash(route);
   };
 
   if (status === 'loading') {
@@ -127,6 +163,20 @@ function AuthenticatedWorkspace() {
             onTargetConsumed={() => setArenaTarget(null)}
             onWorkspaceOpenChange={setWorkspaceWide}
           />
+        );
+      case 'academia':
+        return (
+          <Suspense
+            fallback={
+              <StatePanel
+                kind="loading"
+                title="Loading Academia"
+                description="Preparing your private learning workspace."
+              />
+            }
+          >
+            <AcademiaView onOpenArena={handleOpenArena} />
+          </Suspense>
         );
       case 'admin':
         return access.role === 'admin' ? (

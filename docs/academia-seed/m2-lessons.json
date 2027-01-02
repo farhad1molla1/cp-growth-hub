@@ -1,0 +1,306 @@
+[
+  {
+    "id": "m2-t1-01-concept",
+    "topicId": "m2-complexity-math-patterns",
+    "sectionType": "concept",
+    "heading": "What Algorithm Complexity Means",
+    "body": "## Core Idea\n**Time complexity** describes how the number of basic operations performed by an algorithm grows as the input size `n` increases. **Space complexity** describes how its memory usage grows.\n\n**Big-O notation** (`O(...)`) captures that *growth rate* while dropping constant factors and smaller terms. For example, a loop doing `3 * n + 10` simple operations is written **`O(n)`**.\n\n> Big-O is **not** an exact runtime measurement in milliseconds. Hardware, compiler optimizations, cache effects, and constant factors all affect real runtime — Big-O tells you whether your approach *scales* to the constraints.\n\n## Essential Growth Rates\n- **`O(1)` — Constant:** Fixed number of steps regardless of `n` (e.g., an arithmetic formula).\n- **`O(log n)` — Logarithmic:** Problem size shrinks by a constant factor each step (e.g., repeatedly dividing by `2` or `10`).\n- **`O(sqrt(n))` — Square-root:** Checks candidates up to roughly `sqrt(n)`.\n- **`O(n)` — Linear:** Visits each element once.\n- **`O(n log n)` — Linearithmic:** About `log n` work per element (typical of efficient sorting — covered formally in later milestones).\n- **`O(n^2)` — Quadratic:** Nested loops where both depend on `n`.\n\n## Reading Constraints to Estimate Feasibility\nOn typical competitive programming judges, a common rule of thumb for a **1-second** time limit is roughly **`10^8` simple operations per second**:\n\nFor large constraints, choose complexity based on both `n` and the number of queries:\n- `n <= 10^6`: `O(n)` or `O(n log n)` is often reasonable; `O(n^2)` is generally too slow.\n- `n <= 5,000`: `O(n^2)` (~`2.5 * 10^7` operations) may be feasible for a single test case, depending on constants and the time limit.\n- `n <= 10^9`: `O(sqrt(n))` may be feasible for a small number of queries, but always estimate the total work.\n- `n <= 10^18`: usually look for `O(1)` or `O(log n)` approaches. An `O(sqrt(n))` algorithm may require up to `10^9` iterations and is generally too slow.\n- For `t` queries, estimate the total work across all queries rather than judging one query in isolation.\n\nThe `10^8` operations-per-second estimate is only a rough heuristic, not a judge guarantee.\n\n## Closed-Form & Mathematical Patterns\nWhen simulation is too slow because `n` or `t` is huge, look for a direct **parity** (even/odd), **divisibility**, or **coordinate** observation that answers each query in `O(1)` time.",
+    "codeSnippet": "#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long n;\n    if (!(cin >> n)) return 0;\n\n    // Supported range: 0 <= n <= 4,294,967,295.\n    // This is the largest n for which n * (n + 1) / 2\n    // fits in signed 64-bit long long.\n    if (n < 0 || n > 4294967295LL) return 0;\n\n    // O(1) sum of 1..n: divide the even factor first.\n    long long sum;\n    if (n % 2 == 0) {\n        sum = (n / 2) * (n + 1);\n    } else {\n        sum = n * ((n + 1) / 2);\n    }\n\n    cout << sum << '\\n';\n    return 0;\n}",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://usaco.guide/bronze/time-comp"
+    ],
+    "order": 0,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m2-t1-02-intuition",
+    "topicId": "m2-complexity-math-patterns",
+    "sectionType": "intuition",
+    "heading": "Mental Model: Operation Budgets & Mathematical Shortcuts",
+    "body": "## The Travel-Time Analogy\nImagine delivering `n` letters:\n- If you drive straight to each house once, doubling `n` doubles your trip (`O(n)`).\n- If you walk back to the post office and check every other house before each delivery, doubling `n` **quadruples** your work (`O(n^2)`).\n- If you can compute the exact street and house number from a formula without searching, the trip takes the same tiny effort whether `n` is `10` or `1,000,000,000` (`O(1)`).\n\n## Why Small Nested Loops Are Different from Big Ones\nCounting operations prevents panic:\n- A loop from `1` to `n` containing an inner loop from `1` to `5` is `5 * n` operations — still **`O(n)`**, not `O(n^2)`!\n- Only when *both* loops scale with `n` does the total become `O(n^2)`.\n\n## Spotting Simple Mathematical Patterns\nWhen constraints scream *\"too big for a loop\"*, test small examples (`n = 1, 2, 3, 4, 5`) on paper and ask:\n1. Does a total stay unchanged, grow by a fixed amount, or change parity on every move?\n2. Is there a layer or boundary number (like `max(y, x)` on a grid) whose corner value is easy to compute?\n3. Can you combine two necessary conditions (e.g., divisibility *and* size bounds) and check whether they are also sufficient?\n\n> Always write down the constraints *first* before picking an approach. Constraints are the strongest clue to the intended complexity.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://usaco.guide/bronze/time-comp"
+    ],
+    "order": 1,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m2-t1-03-worked-examples",
+    "topicId": "m2-complexity-math-patterns",
+    "sectionType": "worked_examples",
+    "heading": "Worked Examples: Counting Operations & Parity Reasoning",
+    "body": "## Example 1 — Classifying Loop Complexity\n- Single loop `for (int i = 0; i < n; i++)`: runs `n` times → **`O(n)`**.\n- Two *sequential* loops of length `n`: `n + n = 2n` → **`O(n)`** (constants drop).\n- Triangular nested loop (`for i = 0..n-1`, `for j = i+1..n-1`): `n * (n - 1) / 2` pairs → **`O(n^2)`**.\n- Halving loop (`while (n > 0) n /= 2;`): roughly `log_2(n)` steps → **`O(log n)`**.\n\n## Example 2 — Feasibility Check for `n = 200,000` (1 second)\nAssume roughly `10^8` simple operations per second:\n- `O(n^2)`: `(2 * 10^5)^2 = 4 * 10^{10}` operations — **far over budget (TLE)**.\n- `O(n log n)`: `2 * 10^5 * 18 ≈ 3.6 * 10^6` operations — **comfortably passes**.\n- `O(n)`: `2 * 10^5` operations — **instant pass**.\n\n## Example 3 — Parity & Invariant Pattern (Two-Move Game)\nSuppose you start at `(a, b) = (0, 0)` and each move adds either `(+1, +2)` or `(+2, +1)`. Can you reach a non-negative target `(x, y)`?\n1. **Total sum check:** Every move increases `x + y` by exactly `3`, so `x + y` **must** be divisible by `3`.\n2. **Balance bound check:** Each move adds at most `2` to one coordinate and at least `1` to the other, so neither coordinate can exceed `2` times the other (`x <= 2 * y` and `y <= 2 * x`).\n3. **Why these conditions are also sufficient:** Let `u` be the number of `(+2, +1)` moves and `v` be the number of `(+1, +2)` moves. Then `2u + v = x` and `u + 2v = y`, so total moves `m = u + v = (x + y) / 3`. Solving gives `u = x - m = (2x - y) / 3` and `v = y - m = (2y - x) / 3`. Because `x + y` is divisible by `3`, both `u` and `v` are integers; and `y <= 2x` and `x <= 2y` ensure `u >= 0` and `v >= 0`.\n4. **Small check:** `(3, 3)` has sum `6` (divisible by `3`), `3 <= 6` → reachable in 2 moves (`(+1,+2)` then `(+2,+1)`). `(1, 5)` has sum `6`, but `5 > 2 * 1` → **impossible**.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://usaco.guide/bronze/time-comp"
+    ],
+    "order": 2,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m2-t1-04-cpp-implementation",
+    "topicId": "m2-complexity-math-patterns",
+    "sectionType": "cpp_implementation",
+    "heading": "Fast I/O, Counting Operations & Safe 64-bit Math",
+    "body": "## Why This Snippet Matters\n\nWhen a problem has `t = 10^5` test cases and each query runs in `O(1)`, slow input/output can become a bottleneck.\n\nAdding:\n- `ios::sync_with_stdio(false);`\n- `cin.tie(nullptr);`\n- `'\\n'` instead of `endl`\n\nhelps keep total runtime efficient.\n\n## Walkthrough of the Code Below\n\nThe program answers range-sum queries over `[l, r]`:\n\n1. Instead of looping from `l` to `r`, it calculates `sumTo(r) - sumTo(l - 1)`.\n2. The helper uses a closed-form `O(1)` formula.\n3. It divides the even factor before multiplying to reduce intermediate overflow risk.\n4. It uses `long long` because the answer can exceed the 32-bit `int` range.\n\n## Input Contract\n\n- `1 <= t <= 100000`\n- `1 <= l <= r <= 4294967295`\n- Every range sum must fit in signed 64-bit `long long`.\n\nThe maximum supported endpoint ensures that `sumTo(n)` remains within the signed 64-bit range.\n\n> Dividing before multiplying reduces intermediate overflow risk; it does not make arbitrary-size arithmetic safe.",
+    "codeSnippet": "#include <iostream>\nusing namespace std;\n\n// Requires 0 <= n <= 4294967295.\n// The resulting sum fits in signed 64-bit long long.\nlong long sumTo(long long n) {\n    if (n == 0) return 0;\n\n    if (n % 2 == 0) {\n        return (n / 2) * (n + 1);\n    }\n\n    return n * ((n + 1) / 2);\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int t;\n    if (!(cin >> t) || t < 1 || t > 100000) return 0;\n\n    for (int caseNo = 0; caseNo < t; ++caseNo) {\n        long long l, r;\n\n        if (!(cin >> l >> r)) return 0;\n        if (l < 1 || r < l || r > 4294967295LL) return 0;\n\n        cout << sumTo(r) - sumTo(l - 1) << '\\n';\n    }\n\n    return 0;\n}",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://usaco.guide/bronze/time-comp"
+    ],
+    "order": 3,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m2-t1-05-complexity-analysis",
+    "topicId": "m2-complexity-math-patterns",
+    "sectionType": "complexity_analysis",
+    "heading": "Time vs Auxiliary Space & Multiple Test Cases",
+    "body": "## Always Multiply by `t` (Test Cases)\nIf a problem gives `t` test cases and your solution takes `O(f(n))` per test case, the total time complexity is **`O(t * f(n))`**.\n- Example: `t = 10^5` queries of `O(1)` → `O(t) = 10^5` ops (instant).\n- Example: `t = 10^5` queries of `O(n)` with `n = 10^5` → `O(t * n) = 10^{10}` ops (**TLE**!).\n\n## Time vs Space Complexity\n- **Time complexity** measures how operation count scales with input size.\n- **Auxiliary space complexity** measures *extra* memory beyond reading the input.\n- Typical memory limits are `256 MB` or `512 MB`: roughly `64 * 10^6` 32-bit `int`s or `32 * 10^6` 64-bit `long long`s fit in `256 MB` (leaving room for overhead).\n- A closed-form math solution typically uses **`O(1)` auxiliary space**.\n\n## Common Oversight: Dropping Constants vs Real Limits\nBig-O drops constant factors, so `O(n)` and `O(20 * n)` are the same Big-O class — yet `20 * n` takes noticeably longer in real time. Keep your inner loops simple and avoid needless work or `endl` flushes.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://usaco.guide/bronze/time-comp"
+    ],
+    "order": 4,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m2-t1-06-common-mistakes",
+    "topicId": "m2-complexity-math-patterns",
+    "sectionType": "common_mistakes",
+    "heading": "Common Mistakes: Complexity Estimates & Closed-Form Math",
+    "body": "## 1. Treating Big-O as Exact Milliseconds\nBig-O predicts *scaling*, not exact wall-clock seconds. A tight `10^8` loop might pass while a heavy `10^8` loop with slow I/O or extra divisions times out.\n\n## 2. Forgetting the Number of Test Cases `t`\nAn `O(n)` loop looks fast for `n = 10^5`, until `t = 10^4` turns it into `10^9` operations!\n\n## 3. Squaring Coordinates in 32-bit `int`\nIn grid/layer problems (like `cses-1071`, where coordinates reach `10^9`), `y * y` reaches `10^{18}`, which **immediately overflows** 32-bit `int`. Use `long long` before squaring.\n\n## 4. Mixing Up Row & Column Indexing or Parity\nWhen deriving a coordinate pattern, verify **at least 6 small points** across both even and odd layers (`y > x`, `y < x`, and `y == x`) before submitting.\n\n## 5. Using `endl` Inside a Large Loop\nWith `t = 10^5` test cases, `endl` forces `10^5` flushes and can cause TLE even on an `O(1)` formula. Use `'\\n'`.\n\n## 6. Checking Only a Necessary Condition\nFor example, checking only `(a + b) % 3 == 0` without checking whether one pile is more than twice the other accepts impossible cases like `(0, 3)`.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://usaco.guide/bronze/time-comp"
+    ],
+    "order": 5,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m2-t1-07-guided-practice",
+    "topicId": "m2-complexity-math-patterns",
+    "sectionType": "guided_practice",
+    "heading": "Guided Practice: Complexity Check & Feasibility",
+    "body": "## Seeded Exercise: `m2-ex-03-complexity-estimate` — Guided Complexity Analysis Check\nGiven `n = 200,000` and a time limit of `1 second` (assume roughly `10^8` simple operations per second), classify whether each growth rate passes or hits TLE:\n- `O(n^2)`\n- `O(n log n)`\n- `O(n)`\n\n### Before You Solve\n- **Concept to recall:** Plug `n = 2 * 10^5` into each expression (noting `log_2(200,000) ≈ 18`) and compare against `10^8`.\n- **Hint 1:** Compute `n * n` first using scientific notation (`(2 * 10^5)^2 = 4 * 10^{10}`).\n- **Hint 2:** Record your exact operation estimates and pass/TLE reasoning in your private explanation notes for `m2-ex-03-complexity-estimate`.\n\n## Quick Self-Check Question\nSuppose a problem has `t = 10^5` queries and `x <= 10^9`. Is looping `for (int i = 1; i <= x; i++)` inside each query feasible?\n- **Hint:** Multiply `t` by the loop length per query and compare with `10^8`.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://usaco.guide/bronze/time-comp"
+    ],
+    "order": 6,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m2-t1-08-independent-practice",
+    "topicId": "m2-complexity-math-patterns",
+    "sectionType": "independent_practice",
+    "heading": "Independent Practice: Coin Piles & Number Spiral",
+    "body": "## Problem 1 — `cses-1754`: Coin Piles\n- **Learning purpose:** Derive necessary and sufficient `O(1)` conditions using total divisibility by `3` and balance bounds across `t` queries.\n- **Prerequisite:** Basic arithmetic, parity/divisibility reasoning, and `O(t)` feasibility checks.\n\n### Before You Solve (`cses-1754`)\n- **Concept to recall:** Each move changes the total coins and bounds how far apart the two piles can be.\n- **Hint 1:** Track how `a + b` changes after *either* valid move. What must be true about `a + b`?\n- **Hint 2:** Consider an extreme case like `(0, 3)` or `(1, 5)`. What relationship between `min(a, b)` and `max(a, b)` must hold?\n\n## Problem 2 — `cses-1071`: Number Spiral\n- **Learning purpose:** Compute grid coordinates `(y, x)` in `O(1)` per query using layer parity and 64-bit squares.\n- **Prerequisite:** Zero/one-based indexing awareness and `long long` multiplication safety.\n\n### Before You Solve (`cses-1071`)\n- **Concept to recall:** Concentric square layers of size `k = max(y, x)` and even/odd layer direction.\n- **Hint 1:** Look at the first 4 layers (`k = 1, 2, 3, 4`) on paper. Notice where `k * k` sits on even layers versus odd layers.\n- **Hint 2:** Use `long long` for `y`, `x`, and `k` before computing `k * k` or `(k - 1) * (k - 1)` — coordinates can be large enough to overflow 32-bit `int`.\n\n> Solve both independently, use `'\\n'` instead of `endl`, and record your honest status (`Solved independently` / `Solved with hint` / `Solved after editorial`) in the Problem Bank.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://cses.fi/problemset/task/1754",
+      "https://cses.fi/problemset/task/1071"
+    ],
+    "order": 7,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m2-t1-09-challenge",
+    "topicId": "m2-complexity-math-patterns",
+    "sectionType": "challenge",
+    "heading": "Inline Lesson Challenge: Even-Odd Staircase Total",
+    "body": "**Note:** This is an **Inline Lesson Challenge** (an extra practice challenge inside this lesson, not a separate Problem Bank item).\n\n## Problem Statement\nYou have `t` queries. Each query gives a positive integer `n`. Row `k` (`1 <= k <= n`) of a staircase contains:\n- `k` stones if `k` is **odd**.\n- `2 * k` stones if `k` is **even**.\n\nCompute the **total number of stones** in rows `1` through `n`.\n\n## Input & Output\n- **Input:** First line `t` (`1 <= t <= 10^5`). Next `t` lines each contain one integer `n` (`1 <= n <= 10^9`).\n- **Output:** For each query, print the exact total on its own line.\n\n## Small Example\n- For `n = 4`: Row 1 (`1`) + Row 2 (`4`) + Row 3 (`3`) + Row 4 (`8`) = **`16`**.\n- For `n = 5`: `16 + 5` = **`21`**.\n\n### Before You Solve\n- **Concept to recall:** Closed-form sums of `1..n` and even numbers, plus checking `t * n` feasibility and 64-bit integer overflow.\n- **Hint 1:** Notice that every row contributes `k`, and the *even* rows contribute an **extra** `k` on top.\n- **Hint 2:** Check the largest possible answer when `n = 10^9` — does it fit inside a signed 64-bit `long long`?",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://usaco.guide/bronze/time-comp"
+    ],
+    "order": 8,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m2-t1-10-assessment-guidance",
+    "topicId": "m2-complexity-math-patterns",
+    "sectionType": "assessment_guidance",
+    "heading": "Topic 1 Readiness & Assessment Guidance",
+    "body": "## Four-Dimension Self-Assessment (0–4)\n1. **Conceptual:** Can you explain why Big-O measures *growth rate* rather than exact milliseconds, and distinguish time from auxiliary space?\n2. **Implementation:** Can you write fast I/O (`sync_with_stdio(false)`, `cin.tie(nullptr)`, `'\\n'`) and overflow-safe `long long` formulas?\n3. **Independent:** Did you complete `m2-ex-03-complexity-estimate`, **CSES 1754 — Coin Piles**, and **CSES 1071 — Number Spiral** honestly?\n4. **Transfer:** Given a new constraint table (with `t` test cases), can you choose an appropriate target complexity and spot simple parity or coordinate patterns?\n\n## Readiness Criteria for Topic 2\nMove to **GCD, LCM & Trial-Division Primality** when all four dimensions are at least **3** (or you have reviewed any assisted problem and scheduled a cold retry).\n\n## Targeted Revision Map\n- Unclear Big-O or `t * f(n)` → Sections 1, 3, 5.\n- TLE from I/O or `int` overflow in formulas → Sections 4, 6.\n- Weak pattern derivation → Sections 2, 3, and retry `cses-1754` / `cses-1071` independently.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://usaco.guide/bronze/time-comp",
+      "https://cses.fi/problemset/task/1754",
+      "https://cses.fi/problemset/task/1071"
+    ],
+    "order": 9,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m2-t2-01-concept",
+    "topicId": "m2-divisibility-gcd-primes",
+    "sectionType": "concept",
+    "heading": "Divisibility, GCD, LCM, Primes & Modular Basics",
+    "body": "## Divisibility & Factors\nAn integer `d > 0` **divides** `n` (written `d | n`) if `n % d == 0`. Then `d` and `n / d` are both factors (divisors) of `n`. Factors always come in **pairs** `(d, n / d)`, and at least one member of every pair satisfies `d <= sqrt(n)`.\n\n## GCD & LCM\n- **Greatest Common Divisor (`gcd(a, b)`):** The largest positive integer dividing both `a` and `b` (by convention, `gcd(a, 0) = a` for `a >= 0`, so `gcd(0, 0) = 0`).\n- **Least Common Multiple (`lcm(a, b)`):** The smallest positive integer divisible by both `a` and `b`.\n- Key identity for positive `a, b`: **`gcd(a, b) * lcm(a, b) = a * b`**.\n- Divide before multiplying — `(a / gcd(a, b)) * b` — to reduce intermediate overflow risk. This does **not** guarantee that the final LCM fits in `long long`; always verify the mathematical LCM fits within signed 64-bit range.\n\nFor this lesson's non-negative input convention, define `lcm(a, 0) = 0` and `lcm(0, b) = 0`. The implementation handles these cases before dividing by the GCD.\n\n## Euclidean Algorithm for GCD\nBased on the fact that `gcd(a, b) = gcd(b, a % b)` for `b > 0`, and `gcd(a, 0) = a`.\n\n> The beginner-level `computeGcd` helper in this lesson expects **non-negative** `long long` inputs (`a >= 0, b >= 0`). Arbitrary negative `long long` values are not safe to negate unconditionally because `-LLONG_MIN` overflows signed 64-bit `long long`.\n\n## Prime Numbers & Trial Division\nAn integer `n >= 2` is **prime** if its only positive divisors are `1` and `n`. Numbers `0` and `1` are **not** prime. Testing divisors `d` from `2` while **`d <= n / d`** avoids multiplication overflow in the loop condition and floating-point `sqrt` rounding errors.\n\n## Basic Prime Factorization\nDividing out each factor `d` repeatedly while `d <= n / d` leaves either `1` or one final prime factor `n > 1`.\n\n## Modular Arithmetic Foundations\nFor a positive modulus `m > 0`, `%` gives the remainder:\n- `(a + b) % m == ((a % m) + (b % m)) % m`\n- `(a * b) % m == ((a % m) * (b % m)) % m` is a valid mathematical identity for positive `m`.\n- However, directly multiplying the two reduced values in C++ can still overflow `long long` for large operands. Safe modular multiplication for such values requires additional techniques that are outside this milestone.\n- In C++, `%` keeps the sign of the dividend (e.g., `-3 % 5 == -3`). For `m > 0`, normalize into `[0, m - 1]` with `long long r = a % m; if (r < 0) r += m;` to avoid any potentially overflowing addition.\n- **Important:** Do *not* distribute `%` over division (`(a / b) % m != ((a % m) / (b % m)) % m`) — modular division requires later techniques not covered in M2.",
+    "codeSnippet": "#include <iostream>\nusing namespace std;\n\n// Requires non-negative inputs: a >= 0, b >= 0 (returns 0 for gcd(0, 0)).\nlong long computeGcd(long long a, long long b) {\n    while (b != 0) {\n        long long r = a % b;\n        a = b;\n        b = r;\n    }\n    return a;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long a = 12, b = 18;\n    long long g = computeGcd(a, b);\n    // Divide first to reduce intermediate overflow; final LCM must still fit in long long.\n    long long l = (a / g) * b;\n    cout << g << ' ' << l << '\\n';\n    return 0;\n}",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://cp-algorithms.com/algebra/euclid-algorithm.html"
+    ],
+    "order": 0,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m2-t2-02-intuition",
+    "topicId": "m2-divisibility-gcd-primes",
+    "sectionType": "intuition",
+    "heading": "Mental Model: Factor Pairs & Shrinking Remainders",
+    "body": "## Why Checking Up to `sqrt(n)` Is Enough\nThink of writing `36` as `d * k`:\n- `(1, 36)`\n- `(2, 18)`\n- `(3, 12)`\n- `(4, 9)`\n- `(6, 6)` ← **the midpoint!**\n\nAfter `6`, pairs just flip order (`(9, 4)`, `(12, 3)`, ...). So if `n` has *any* divisor greater than `1` and less than `n`, its smaller partner **must** be `<= sqrt(n)`. Checking past `sqrt(n)` never discovers a brand-new factor pair.\n\n## Why the Euclidean Algorithm Is So Fast\nAny number that divides both `a` and `b` must also divide their remainder `a % b` (since `a % b = a - q * b`). Replacing `(a, b)` with `(b, a % b)` keeps the exact same common divisors while shrinking the numbers dramatically — in fact, `a % b` is always less than `a / 2` every two steps!\n\n## Why Divide Before Multiplying in LCM\nEven if `a` and `b` are `10^9` and their LCM fits comfortably in `long long`, multiplying `a * b` first gives `10^{18}` (near the limit — or overflows for larger inputs). Dividing `a` by `gcd(a, b)` *first* cancels the shared factor before multiplying, keeping intermediate values as small as possible.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://cp-algorithms.com/algebra/euclid-algorithm.html"
+    ],
+    "order": 1,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m2-t2-03-worked-examples",
+    "topicId": "m2-divisibility-gcd-primes",
+    "sectionType": "worked_examples",
+    "heading": "Worked Examples: Euclidean GCD, LCM, Primality & Factorization",
+    "body": "## Example 1 — `gcd(48, 18)` and `lcm(48, 18)`\n1. `(48, 18)` → `48 % 18 = 12` → `(18, 12)`.\n2. `(18, 12)` → `18 % 12 = 6` → `(12, 6)`.\n3. `(12, 6)` → `12 % 6 = 0` → `(6, 0)`.\n4. `b == 0`, so **`gcd(48, 18) = 6`**.\n5. **`lcm(48, 18) = (48 / 6) * 18 = 8 * 18 = 144`**.\n\n## Example 2 — Trial-Division Prime Check on `n = 29` and `n = 49`\n- **`n = 29`:** Check `d = 2, 3, 4, 5` (since `6 <= 29 / 6` is false because `6 > 4`). None divide `29` → **`YES` (prime)**.\n- **`n = 49`:** Check `d = 2, 3, 4, 5, 6` (no), `d = 7` (`7 <= 49 / 7 = 7`, true) → `49 % 7 == 0` → **`NO` (composite)**.\n- **`n = 0` or `n = 1`:** Return **`NO`** immediately.\n\n## Example 3 — Basic Prime Factorization of `n = 84`\n1. Divide out `d = 2`: `84 -> 42 -> 21` (factors: `2, 2`).\n2. Divide out `d = 3`: `21 -> 7` (factor: `3`).\n3. Next `d = 4`: `4 <= 7 / 4 = 1` is false — loop stops!\n4. Remaining `n = 7 > 1`, so `7` is prime (factor: `7`).\n5. Result: **`84 = 2 * 2 * 3 * 7`**.\n\n## Example 4 — Negative Modulo Normalization\nFor positive modulus `m = 5`, wrap `-3` into `[0, 4]`:\n1. `r = -3 % 5 = -3`.\n2. Since `r < 0`, add `m`: `r = -3 + 5 = 2`.\n3. Result: **`2`** (requires `m > 0`).",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://cp-algorithms.com/algebra/euclid-algorithm.html"
+    ],
+    "order": 2,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m2-t2-04-cpp-implementation",
+    "topicId": "m2-divisibility-gcd-primes",
+    "sectionType": "cpp_implementation",
+    "heading": "Overflow-Safe C++ Number Theory Helpers",
+    "body": "## Implementation Highlights\n1. **`computeGcd`:** Expects non-negative `long long` inputs (`a >= 0, b >= 0`) and returns `0` for `computeGcd(0, 0)`. It avoids unsafe absolute-value negation (which overflows on `LLONG_MIN`).\n2. **`safeLcm`:** Expects non-negative inputs and returns `0` if either input is `0` (avoiding division by `0` when both are `0`). It divides before multiplying (`(a / g) * b`) to reduce intermediate overflow risk, but the caller **must** ensure the final mathematical LCM fits in signed `long long` — it is not universally overflow-proof.\n3. **`isPrime`:** Rejects `n <= 1` and checks `d <= n / d` instead of `d * d <= n` to avoid multiplication overflow in the loop condition and floating-point `sqrt` precision bugs.\n4. **`printPrimeFactors`:** Requires `n >= 1`. It uses the same safe `d <= n / d` guard and prints the leftover `n > 1` prime factor at the end.\n5. **`normalizeMod`:** Requires a positive modulus `m > 0`. Using `r = a % m; if (r < 0) r += m;` avoids the potentially overflowing addition in `((a % m) + m) % m`.\n\n> These five helpers form your clean, reusable M2 toolkit — no sieve or advanced algorithms needed yet.",
+    "codeSnippet": "#include <iostream>\nusing namespace std;\n\n// Requires a >= 0, b >= 0. Returns 0 when a == 0 && b == 0.\nlong long computeGcd(long long a, long long b) {\n    while (b != 0) {\n        long long r = a % b;\n        a = b;\n        b = r;\n    }\n    return a;\n}\n\n// Requires a >= 0, b >= 0, and that the true mathematical LCM fits in signed long long.\n// Dividing first reduces intermediate overflow risk; it does not eliminate final overflow.\nlong long safeLcm(long long a, long long b) {\n    if (a == 0 || b == 0) return 0;\n    return (a / computeGcd(a, b)) * b;\n}\n\nbool isPrime(long long n) {\n    if (n <= 1) return false;\n    for (long long d = 2; d <= n / d; d++) {\n        if (n % d == 0) return false;\n    }\n    return true;\n}\n\n// Requires n >= 1.\nvoid printPrimeFactors(long long n) {\n    for (long long d = 2; d <= n / d; d++) {\n        while (n % d == 0) {\n            cout << d << ' ';\n            n /= d;\n        }\n    }\n    if (n > 1) cout << n;\n    cout << '\\n';\n}\n\nlong long normalizeMod(long long a, long long m) {\n    // Requires m > 0.\n    long long r = a % m;\n    if (r < 0) r += m;\n    return r;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    cout << \"gcd/lcm(12, 18) = \" << computeGcd(12, 18) << ' ' << safeLcm(12, 18) << '\\n';\n    cout << \"isPrime(29) = \" << (isPrime(29) ? \"YES\" : \"NO\") << '\\n';\n    cout << \"factors(84) = \";\n    printPrimeFactors(84);\n    cout << \"-3 mod 5 = \" << normalizeMod(-3, 5) << '\\n';\n    return 0;\n}",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://cp-algorithms.com/algebra/euclid-algorithm.html"
+    ],
+    "order": 3,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m2-t2-05-complexity-analysis",
+    "topicId": "m2-divisibility-gcd-primes",
+    "sectionType": "complexity_analysis",
+    "heading": "Complexity of Euclidean GCD & Trial Division",
+    "body": "## Euclidean Algorithm — `O(log(min(a, b)))`\nEvery two iterations of `(a, b) -> (b, a % b)`, the larger value shrinks by at least half. Even for `a, b = 10^{18}`, GCD finishes in fewer than ~90 iterations! Auxiliary space is **`O(1)`** (iterative loop).\n\n## Trial-Division Prime Check — `O(sqrt(n))`\n\nThe loop checks integer candidates from `2` through `floor(sqrt(n))`.\n\n- For `n = 10^12`, at most `10^6` iterations are needed. This is often feasible for one or a small number of queries, depending on the time limit and implementation constants.\n- For `t = 10^5` queries of `n = 10^12`, the total may reach approximately `10^11` iterations — far too much for a typical contest time limit.\n- Always multiply the per-query estimate by the number of queries.\n- Auxiliary space is `O(1)`.\n\n## Basic Prime Factorization — `O(sqrt(n))`\nIn the worst case (`n` is prime), `d` runs up to `sqrt(n)`. When `n` has small factors, dividing them out shrinks `n` immediately and the loop ends even sooner. Auxiliary space is **`O(1)`** when printing factors directly.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://cp-algorithms.com/algebra/euclid-algorithm.html"
+    ],
+    "order": 4,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m2-t2-06-common-mistakes",
+    "topicId": "m2-divisibility-gcd-primes",
+    "sectionType": "common_mistakes",
+    "heading": "Common Mistakes: GCD, LCM, Primality & Modulo",
+    "body": "## 1. Computing LCM as `(a * b) / gcd(a, b)`\nMultiplying first can overflow `long long` even when the final LCM fits! Divide before multiplying (`(a / g) * b`) to reduce intermediate overflow risk — and remember that it still does **not** guarantee the final LCM fits in signed `long long`.\n\n## 2. Dividing by Zero in `lcm(0, 0)`\nIf both inputs are `0`, `gcd(0, 0)` is `0`, so `a / g` triggers a runtime division-by-zero error. Guard `if (a == 0 || b == 0) return 0;`.\n\n## 3. Calling `0` or `1` Prime\nAlways check `if (n <= 1) return false;` before entering the trial-division loop, otherwise the loop runs `0` times and wrongly returns `true`.\n\n## 4. Using `d * d <= n` in Prime Checking\nWhen `n` is near the integer type's maximum, `d * d` can overflow and wrap negative, causing an infinite loop. Prefer **`d <= n / d`** to avoid multiplication overflow in the loop condition.\n\n## 5. Forgetting the Remaining Prime Factor `n > 1`\nIn prime factorization, after the `d <= n / d` loop ends, if `n > 1`, that leftover value **is itself prime** (e.g., `7` in `84 = 2 * 2 * 3 * 7`). Forgetting `if (n > 1)` drops the largest prime factor!\n\n## 6. Assuming `%` Is Always Non-Negative\nIn C++, `-3 % 5` evaluates to `-3`, not `2`. For a **positive** modulus `m > 0`, compute `long long r = a % m; if (r < 0) r += m;` (safer than `((a % m) + m) % m`, where adding `m` to a non-negative remainder could overflow for huge `m`).\n\n## 7. Distributing `%` Over Division\nNever write `(a / b) % m == ((a % m) / (b % m)) % m` — it is mathematically false.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://cp-algorithms.com/algebra/euclid-algorithm.html"
+    ],
+    "order": 5,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m2-t2-07-guided-practice",
+    "topicId": "m2-divisibility-gcd-primes",
+    "sectionType": "guided_practice",
+    "heading": "Guided Practice: Euclidean Trace & Safe Checks",
+    "body": "## Guided 1 — Trace `gcd(30, 12)`\nWrite each `(a, b)` pair until `b == 0`.\n- **Hint:** Replace `(a, b)` with `(b, a % b)` on each step.\n- **Expected answer:** `(30, 12) -> (12, 6) -> (6, 0)` → **`gcd = 6`**, **`lcm = (30 / 6) * 12 = 60`**.\n\n## Guided 2 — Debug a Prime Check\nSpot the two bugs in:\n```cpp\nbool badPrime(int n) {\n    for (int d = 2; d * d <= n; d++)\n        if (n % d == 0) return false;\n    return true;\n}\n```\n- **Hint 1:** What does it return for `n = 0` or `n = 1`?\n- **Hint 2:** What happens if `n = 10^{12}` (exceeds `int`) or `n` is near `INT_MAX` (`d * d` overflows)?\n\n## Guided 3 — Negative Remainder\nFor positive modulus `m = 7`, evaluate `r = a % 7; if (r < 0) r += 7;` when `a = -10`.\n- **Expected answer:** `r = -10 % 7 = -3`, then `-3 + 7 = 4`.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://cp-algorithms.com/algebra/euclid-algorithm.html"
+    ],
+    "order": 6,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m2-t2-08-independent-practice",
+    "topicId": "m2-divisibility-gcd-primes",
+    "sectionType": "independent_practice",
+    "heading": "Independent Practice: GCD/LCM & Trial-Division Primality",
+    "body": "## Exercise 1 — `m2-ex-01-gcd-lcm`: GCD and LCM Safely\n- **Learning purpose:** Implement iterative Euclidean GCD and compute LCM safely without intermediate multiplication overflow.\n- **Constraints:** `1 <= a, b <= 10^9`. Sample: `12 18` → `6 36`.\n- **Prerequisite:** Euclidean algorithm and `long long` arithmetic order.\n\n### Before You Solve (`m2-ex-01-gcd-lcm`)\n- **Concept to recall:** `gcd(a, b) = gcd(b, a % b)` and dividing before multiplying for LCM.\n- **Hint 1:** Test with coprime large numbers near `10^9` (for example, `999999937` and `999999929`) to confirm zero overflow.\n- **Hint 2:** Verify `gcd(a, b)` when `a < b` — does the first step swap them automatically?\n\n## Exercise 2 — `m2-ex-02-prime-check`: Trial Division Prime Check\n- **Learning purpose:** Test primality in `O(sqrt(n))` while handling `n <= 1` and avoiding floating-point `sqrt` precision bugs.\n- **Constraints:** `0 <= n <= 10^{12}`. Sample: `29` → `YES`.\n- **Prerequisite:** Factor-pair symmetry up to `sqrt(n)` and 64-bit safe loop guard.\n\n### Before You Solve (`m2-ex-02-prime-check`)\n- **Concept to recall:** Using `long long` and a multiplication-free loop condition (`d <= n / d`).\n- **Hint 1:** Hand-trace `n = 0`, `n = 1`, `n = 2`, `n = 4`, and `n = 49` before submitting.\n- **Hint 2:** Watch for perfect squares of primes like `49 = 7 * 7` — should your loop check be `<` or `<=`?",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://cp-algorithms.com/algebra/euclid-algorithm.html"
+    ],
+    "order": 7,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m2-t2-09-challenge",
+    "topicId": "m2-divisibility-gcd-primes",
+    "sectionType": "challenge",
+    "heading": "Inline Lesson Challenge: Largest Prime Factor & Coprime Check",
+    "body": "**Note:** This is an **Inline Lesson Challenge** (an extra practice challenge inside this lesson, not a separate Problem Bank item).\n\n## Problem Statement\nGiven two positive integers `a` and `b`, print:\n1. **`COPRIME`** if `gcd(a, b) == 1`, otherwise **`SHARED`**.\n2. The **largest prime factor** of `a` (if `a == 1`, print `1`).\n\n## Input & Output\n- **Input:** One line with two integers `a` and `b` (`1 <= a, b <= 10^{12}`).\n- **Output:** Line 1: `COPRIME` or `SHARED`. Line 2: largest prime factor of `a`.\n\n## Small Example\n- **Input:** `84 25`\n- `gcd(84, 25) = 1` → `COPRIME`.\n- Prime factors of `84` are `2, 2, 3, 7` → largest is **`7`**.\n- **Output:** `COPRIME` on line 1, `7` on line 2.\n\n### Before You Solve\n- **Concept to recall:** Euclidean GCD and `O(sqrt(n))` trial-division factorization.\n- **Hint 1:** Remember to check what remains in `a` *after* the `d <= a / d` loop finishes — it could be larger than every `d` you tested!\n- **Hint 2:** Keep a copy of `a` (or compute `gcd(a, b)` *before* dividing `a` down during factorization).",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://cp-algorithms.com/algebra/euclid-algorithm.html"
+    ],
+    "order": 8,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  },
+  {
+    "id": "m2-t2-10-assessment-guidance",
+    "topicId": "m2-divisibility-gcd-primes",
+    "sectionType": "assessment_guidance",
+    "heading": "M2 Readiness & Assessment Guidance",
+    "body": "## Four-Dimension Self-Assessment (0–4)\n1. **Conceptual:** Can you explain factor-pair symmetry up to `sqrt(n)`, why `gcd(a, b) = gcd(b, a % b)`, and why `%` cannot be distributed over division?\n2. **Implementation:** Can you write iterative GCD, overflow-safe LCM, `d <= n / d` prime check, basic factorization, and negative-safe modulo without copying code?\n3. **Independent:** Did you solve `m2-ex-01-gcd-lcm`, `m2-ex-02-prime-check`, and the inline challenge honestly?\n4. **Transfer:** Can you adapt these helpers to a new divisibility or coprimality question while checking `n = 0`, `n = 1`, perfect squares, and `long long` limits?\n\n## Milestone M2 Readiness Criteria\nYou are ready for **M3 (Prefix Sums, Subarrays & Two Pointers)** when all four dimensions are at least **3** with independent evidence across both M2 topics.\n\n## Targeted Revision Map\n- Complexity or `t * f(n)` errors → M2-T1 Sections 1, 3, 5.\n- TLE from slow I/O or `int` squares → M2-T1 Sections 4, 6.\n- GCD/LCM overflow or division by zero → M2-T2 Sections 1, 4, 6.\n- Prime check edge cases (`0`, `1`, `p^2`) → M2-T2 Sections 2, 3, 6.",
+    "codeSnippet": "",
+    "codeLanguage": "cpp",
+    "referenceUrls": [
+      "https://cp-algorithms.com/algebra/euclid-algorithm.html",
+      "https://usaco.guide/bronze/time-comp"
+    ],
+    "order": 9,
+    "contentVersion": 1,
+    "publicationStatus": "published"
+  }
+]

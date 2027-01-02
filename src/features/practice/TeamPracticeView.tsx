@@ -1,10 +1,12 @@
 import {
   ChevronUp,
   ExternalLink,
+  MessageSquare,
   Pencil,
   Plus,
   RefreshCw,
   Search,
+  Send,
   Trash2,
   Users,
 } from 'lucide-react';
@@ -27,11 +29,14 @@ import {
 import {
   createTeamProblem,
   createTeamSession,
+  createTeamSessionMessage,
   deleteTeamProblem,
   deleteTeamSessionAsAdmin,
+  deleteTeamSessionMessage,
   joinTeamSession,
   listTeamParticipants,
   listTeamProblems,
+  listTeamSessionMessages,
   listTeamSessions,
   updateOwnParticipantStatus,
   updateTeamProblem,
@@ -39,15 +44,19 @@ import {
 } from './teamService';
 import {
   PARTICIPANT_STATUSES,
+  TEAM_MESSAGE_MAX,
   TEAM_SESSION_CREATE_STATUSES,
   TEAM_SESSION_STATUSES,
+  findDuplicateTeamProblem,
   isValidTeamOutcome,
   isValidTeamProblemTitle,
   isValidTeamProblemUrl,
+  isValidTeamSessionMessageBody,
   isValidTeamSessionTitle,
   type ParticipantStatus,
   type TeamParticipantRecord,
   type TeamProblemRecord,
+  type TeamSessionMessageRecord,
   type TeamSessionRecord,
   type TeamSessionStatus,
 } from './teamValidation';
@@ -57,6 +66,7 @@ const SESSION_TONE: Record<TeamSessionStatus, StatusBadgeTone> = {
   active: 'accent',
   completed: 'success',
   cancelled: 'danger',
+  deleting: 'warning',
 };
 
 function formatError(error: unknown, fallback: string): string {
@@ -79,6 +89,11 @@ function formatError(error: unknown, fallback: string): string {
 function formatDate(ms: number | null): string {
   if (ms === null) return '—';
   return new Date(ms).toLocaleString();
+}
+
+function shortUid(value: string): string {
+  if (value.length <= 14) return value;
+  return `${value.slice(0, 8)}...${value.slice(-4)}`;
 }
 
 export function TeamPracticeView() {
@@ -130,6 +145,19 @@ export function TeamPracticeView() {
   const [participantBusy, setParticipantBusy] = useState(false);
   const [participantError, setParticipantError] = useState<string | null>(null);
 
+  const [messages, setMessages] = useState<TeamSessionMessageRecord[]>([]);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [messagesError, setMessagesError] = useState<string | null>(null);
+  const [messageDraft, setMessageDraft] = useState('');
+  const [sendingMessage, setSendingMessage] = useState(false);
+  const [messageFormError, setMessageFormError] = useState<string | null>(null);
+  const [deletingMessageId, setDeletingMessageId] = useState<string | null>(null);
+
+  const duplicateProblemWarning = useMemo(
+    () => findDuplicateTeamProblem(problems, problemUrl),
+    [problems, problemUrl],
+  );
+
   const selectedSession = sessions.find((s) => s.id === selectedId) ?? null;
   const canManageSelected =
     selectedSession !== null &&
@@ -177,16 +205,39 @@ export function TeamPracticeView() {
       setParticipantError(null);
       try {
         const db = getFirebaseClient().db;
-        const [probs, parts] = await Promise.all([
+        const [probs, parts, msgs] = await Promise.all([
           listTeamProblems(db, teamId, sessionId),
           listTeamParticipants(db, teamId, sessionId),
+          listTeamSessionMessages(db, teamId, sessionId),
         ]);
         setProblems(probs);
         setParticipants(parts);
+        setMessages(msgs);
       } catch (error) {
         setDetailError(formatError(error, 'Unable to load session details.'));
       } finally {
         setLoadingDetails(false);
+      }
+    },
+    [teamId],
+  );
+
+  const refreshMessages = useCallback(
+    async (sessionId: string) => {
+      if (!teamId) return;
+      setMessagesLoading(true);
+      setMessagesError(null);
+      try {
+        const rows = await listTeamSessionMessages(
+          getFirebaseClient().db,
+          teamId,
+          sessionId,
+        );
+        setMessages(rows);
+      } catch (error) {
+        setMessagesError(formatError(error, 'Unable to load discussion.'));
+      } finally {
+        setMessagesLoading(false);
       }
     },
     [teamId],
@@ -199,6 +250,10 @@ export function TeamPracticeView() {
     setSelectedId(null);
     setProblems([]);
     setParticipants([]);
+    setMessages([]);
+    setMessageDraft('');
+    setMessagesError(null);
+    setMessageFormError(null);
     setDetailMessage(null);
     setDetailError(null);
     setConfirmDeleteSession(false);
@@ -338,7 +393,7 @@ export function TeamPracticeView() {
 
   const handleAddProblem = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!selectedSession || !canManageSelected) return;
+    if (!selectedSession || !uid) return;
     setProblemError(null);
 
     if (!isValidTeamProblemTitle(problemTitle)) {
@@ -347,6 +402,13 @@ export function TeamPracticeView() {
     }
     if (!isValidTeamProblemUrl(problemUrl)) {
       setProblemError('URL must be empty or start with http:// or https://.');
+      return;
+    }
+    const dup = findDuplicateTeamProblem(problems, problemUrl);
+    if (dup) {
+      setProblemError(
+        `This URL is already listed as "${dup.title}" in this session.`,
+      );
       return;
     }
 
@@ -374,7 +436,7 @@ export function TeamPracticeView() {
   };
 
   const startEditProblem = (problem: TeamProblemRecord) => {
-    if (!canManageSelected) return;
+    if (!canManageSelected && problem.addedBy !== uid) return;
     setConfirmDeleteProblemId(null);
     setEditProblemError(null);
     setEditingProblemId(problem.id);
@@ -392,7 +454,7 @@ export function TeamPracticeView() {
     problem: TeamProblemRecord,
   ) => {
     event.preventDefault();
-    if (!selectedSession || !canManageSelected) return;
+    if (!selectedSession || (!canManageSelected && problem.addedBy !== uid)) return;
     setEditProblemError(null);
 
     if (!isValidTeamProblemTitle(editProblemTitle)) {
@@ -401,6 +463,13 @@ export function TeamPracticeView() {
     }
     if (!isValidTeamProblemUrl(editProblemUrl)) {
       setEditProblemError('URL must be empty or start with http:// or https://.');
+      return;
+    }
+    const dup = findDuplicateTeamProblem(problems, editProblemUrl, problem.id);
+    if (dup) {
+      setEditProblemError(
+        `This URL is already listed as "${dup.title}" in this session.`,
+      );
       return;
     }
 
@@ -422,7 +491,7 @@ export function TeamPracticeView() {
   };
 
   const handleDeleteProblem = async (problemId: string) => {
-    if (!selectedSession || !canManageSelected) return;
+    if (!selectedSession) return;
     setProblemError(null);
     try {
       const db = getFirebaseClient().db;
@@ -431,6 +500,50 @@ export function TeamPracticeView() {
       await refreshSessionDetails(selectedSession.id);
     } catch (error) {
       setProblemError(formatError(error, 'Unable to remove problem.'));
+    }
+  };
+
+  const handleSendMessage = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!selectedSession || !uid || sendingMessage) return;
+    setMessageFormError(null);
+    if (!isValidTeamSessionMessageBody(messageDraft)) {
+      setMessageFormError(
+        `Message cannot be empty and must be ${TEAM_MESSAGE_MAX} characters or fewer.`,
+      );
+      return;
+    }
+    setSendingMessage(true);
+    try {
+      const db = getFirebaseClient().db;
+      await createTeamSessionMessage(
+        db,
+        teamId,
+        selectedSession.id,
+        uid,
+        messageDraft,
+      );
+      setMessageDraft('');
+      await refreshMessages(selectedSession.id);
+    } catch (error) {
+      setMessageFormError(formatError(error, 'Unable to post message.'));
+    } finally {
+      setSendingMessage(false);
+    }
+  };
+
+  const handleDeleteMessage = async (messageId: string) => {
+    if (!selectedSession || deletingMessageId) return;
+    setMessagesError(null);
+    setDeletingMessageId(messageId);
+    try {
+      const db = getFirebaseClient().db;
+      await deleteTeamSessionMessage(db, teamId, selectedSession.id, messageId);
+      await refreshMessages(selectedSession.id);
+    } catch (error) {
+      setMessagesError(formatError(error, 'Unable to delete message.'));
+    } finally {
+      setDeletingMessageId(null);
     }
   };
 
@@ -853,61 +966,66 @@ export function TeamPracticeView() {
                 <h2 className="text-sm font-semibold text-content-primary">
                   Shared problem list
                 </h2>
+                <p className="mt-1 text-xs text-content-muted">
+                  Active team members can add problems to this session. Attribution is recorded automatically.
+                </p>
 
-                {canManageSelected ? (
-                  <form
-                    onSubmit={(e) => void handleAddProblem(e)}
-                    className="mt-3.5 grid gap-3 sm:grid-cols-2"
-                    noValidate
-                  >
-                    <Input
-                      id="new-team-problem-title"
-                      name="new-team-problem-title"
-                      label="Problem title"
-                      type="text"
-                      required
-                      maxLength={160}
-                      value={problemTitle}
-                      onChange={(e) => setProblemTitle(e.target.value)}
-                      disabled={addingProblem}
-                      placeholder="e.g. Tree Diameter"
-                    />
-                    <Input
-                      id="new-team-problem-url"
-                      name="new-team-problem-url"
-                      label="URL (optional)"
-                      type="url"
-                      maxLength={500}
-                      value={problemUrl}
-                      onChange={(e) => setProblemUrl(e.target.value)}
-                      disabled={addingProblem}
-                      placeholder="https://..."
-                    />
-                    <div className="flex flex-wrap items-center gap-3 pt-0.5 sm:col-span-2">
-                      <Button
-                        type="submit"
-                        variant="secondary"
-                        size="sm"
-                        disabled={addingProblem}
+                <form
+                  onSubmit={(e) => void handleAddProblem(e)}
+                  className="mt-3.5 grid gap-3 sm:grid-cols-2"
+                  noValidate
+                >
+                  <Input
+                    id="new-team-problem-title"
+                    name="new-team-problem-title"
+                    label="Problem title"
+                    type="text"
+                    required
+                    maxLength={160}
+                    value={problemTitle}
+                    onChange={(e) => setProblemTitle(e.target.value)}
+                    disabled={addingProblem}
+                    placeholder="e.g. Tree Diameter"
+                  />
+                  <Input
+                    id="new-team-problem-url"
+                    name="new-team-problem-url"
+                    label="URL (optional)"
+                    type="url"
+                    maxLength={500}
+                    value={problemUrl}
+                    onChange={(e) => setProblemUrl(e.target.value)}
+                    disabled={addingProblem}
+                    placeholder="https://..."
+                  />
+                  {duplicateProblemWarning ? (
+                    <p
+                      role="status"
+                      className="rounded-control border border-warning/40 bg-warning-subtle px-2.5 py-1.5 text-xs text-warning sm:col-span-2"
+                    >
+                      Duplicate link detected: &ldquo;{duplicateProblemWarning.title}&rdquo; is already in this session.
+                    </p>
+                  ) : null}
+                  <div className="flex flex-wrap items-center gap-3 pt-0.5 sm:col-span-2">
+                    <Button
+                      type="submit"
+                      variant="secondary"
+                      size="sm"
+                      disabled={addingProblem || Boolean(duplicateProblemWarning)}
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      {addingProblem ? 'Adding...' : 'Add problem'}
+                    </Button>
+                    {problemError ? (
+                      <p
+                        role="alert"
+                        className="rounded-control border border-danger/30 bg-danger-subtle px-2.5 py-1 text-xs text-danger"
                       >
-                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                        {addingProblem ? 'Adding...' : 'Add problem'}
-                      </Button>
-                      {problemError ? (
-                        <p
-                          role="alert"
-                          className="rounded-control border border-danger/30 bg-danger-subtle px-2.5 py-1 text-xs text-danger"
-                        >
-                          {problemError}
-                        </p>
-                      ) : null}
-                    </div>
-                  </form>
-                ) : (
-                  <p className="mt-1.5 text-xs text-content-muted">
-                    Read-only. Only the session creator or Team Admin can edit the shared problem list.
-                  </p>
-                )}
+                        {problemError}
+                      </p>
+                    ) : null}
+                  </div>
+                </form>
 
                 {loadingDetails ? (
                   <p className="mt-4 text-sm text-content-secondary">
@@ -920,7 +1038,10 @@ export function TeamPracticeView() {
                 ) : (
                   <ul className="mt-4 divide-y divide-line-subtle border-t border-line-subtle">
                     {problems.map((problem) => {
-                      const isEditing = canManageSelected && editingProblemId === problem.id;
+                      const canEditProblem =
+                        canManageSelected || problem.addedBy === uid;
+                      const isEditing =
+                        canEditProblem && editingProblemId === problem.id;
                       const hostname = extractProblemHostname(problem.url);
 
                       if (isEditing) {
@@ -1011,10 +1132,18 @@ export function TeamPracticeView() {
                                   <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                                 </a>
                               ) : null}
+                              <p className="mt-0.5 text-[11px] text-content-muted">
+                                Added by{' '}
+                                <span className="font-mono">
+                                  {problem.addedBy === uid
+                                    ? 'you'
+                                    : shortUid(problem.addedBy)}
+                                </span>
+                              </p>
                             </div>
                           </div>
 
-                          {canManageSelected ? (
+                          {canEditProblem ? (
                             confirmDeleteProblemId === problem.id ? (
                               <div className="inline-flex items-center gap-1 pl-6 sm:pl-0">
                                 <Button
@@ -1160,6 +1289,129 @@ export function TeamPracticeView() {
                     ))}
                   </ul>
                 )}
+              </div>
+
+              {/* Contextual text-only session discussion */}
+              <div className="rounded-panel border border-line-subtle bg-surface-1 p-5 shadow-panel">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <MessageSquare
+                      className="h-4 w-4 shrink-0 text-accent"
+                      aria-hidden="true"
+                    />
+                    <h2 className="text-sm font-semibold text-content-primary">
+                      Session discussion
+                    </h2>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={messagesLoading}
+                    onClick={() => void refreshMessages(selectedSession.id)}
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${messagesLoading ? 'animate-spin' : ''}`}
+                      aria-hidden="true"
+                    />
+                    Refresh
+                  </Button>
+                </div>
+                <p className="mt-1 text-xs text-content-muted">
+                  Short text-only notes for this shared session (visible to active team members only).
+                </p>
+
+                {messagesError ? (
+                  <p
+                    role="alert"
+                    className="mt-3 rounded-control border border-danger/30 bg-danger-subtle px-3 py-2 text-xs text-danger"
+                  >
+                    {messagesError}
+                  </p>
+                ) : null}
+
+                {loadingDetails || (messagesLoading && messages.length === 0) ? (
+                  <p className="mt-4 text-sm text-content-secondary">
+                    Loading discussion...
+                  </p>
+                ) : messages.length === 0 ? (
+                  <p className="mt-4 border-t border-line-subtle pt-4 text-sm text-content-secondary">
+                    No discussion notes yet. Share an observation or hint with your team.
+                  </p>
+                ) : (
+                  <ul className="mt-4 space-y-2.5 border-t border-line-subtle pt-4">
+                    {messages.map((msg) => {
+                      const canDeleteMsg = isAdmin || msg.authorUid === uid;
+                      return (
+                        <li
+                          key={msg.id}
+                          className="rounded-control border border-line-subtle bg-surface-2/60 p-3"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-content-muted">
+                            <span className="font-mono">
+                              {msg.authorUid === uid
+                                ? 'You'
+                                : shortUid(msg.authorUid)}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono tabular-nums">
+                                {formatDate(msg.createdAtMs)}
+                              </span>
+                              {canDeleteMsg ? (
+                                <button
+                                  type="button"
+                                  disabled={deletingMessageId === msg.id}
+                                  aria-label="Delete message"
+                                  onClick={() => void handleDeleteMessage(msg.id)}
+                                  className="inline-flex h-6 w-6 items-center justify-center rounded text-content-muted transition-colors hover:bg-danger-subtle hover:text-danger disabled:opacity-40"
+                                >
+                                  <Trash2 className="h-3 w-3" aria-hidden="true" />
+                                </button>
+                              ) : null}
+                            </div>
+                          </div>
+                          <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-content-primary">
+                            {msg.body}
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+
+                <form
+                  onSubmit={(e) => void handleSendMessage(e)}
+                  className="mt-4 space-y-2.5 border-t border-line-subtle pt-4"
+                  noValidate
+                >
+                  <Textarea
+                    id="team-session-message-draft"
+                    name="team-session-message-draft"
+                    label={`New message (${messageDraft.length}/${TEAM_MESSAGE_MAX})`}
+                    rows={2}
+                    maxLength={TEAM_MESSAGE_MAX}
+                    value={messageDraft}
+                    onChange={(e) => setMessageDraft(e.target.value)}
+                    disabled={sendingMessage}
+                    placeholder="Write a short note for the team..."
+                  />
+                  {messageFormError ? (
+                    <p role="alert" className="text-xs font-medium text-danger">
+                      {messageFormError}
+                    </p>
+                  ) : null}
+                  <div className="flex justify-end">
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="sm"
+                      disabled={sendingMessage}
+                    >
+                      <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                      {sendingMessage ? 'Posting...' : 'Post message'}
+                    </Button>
+                  </div>
+                </form>
               </div>
             </>
           )}

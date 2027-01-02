@@ -1,9 +1,12 @@
 import {
   assertFails,
   assertSucceeds,
-  initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
+import {
+  clearIsolatedFirestore,
+  createIsolatedRulesTestEnv,
+} from './rulesTestEnv';
 import {
   Timestamp,
   collection,
@@ -24,7 +27,6 @@ import { resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { challengeDeleteAuditId } from '../../src/features/challenges/challengeValidation';
 
-const PROJECT_ID = 'demo-cp-growth-hub';
 const TEAM_A = 'team-alpha';
 const TEAM_B = 'team-beta';
 
@@ -224,10 +226,7 @@ async function createChallengeBatch(
 describe('Team Challenge Firestore Rules (M2-B)', () => {
   beforeAll(async () => {
     const rules = readFileSync(resolve('firestore.rules'), 'utf8');
-    testEnv = await initializeTestEnvironment({
-      projectId: PROJECT_ID,
-      firestore: { rules },
-    });
+    testEnv = await createIsolatedRulesTestEnv(rules);
   });
 
   afterAll(async () => {
@@ -235,7 +234,7 @@ describe('Team Challenge Firestore Rules (M2-B)', () => {
   });
 
   beforeEach(async () => {
-    await testEnv.clearFirestore();
+    await clearIsolatedFirestore(testEnv);
     await seedTeamsAndMembers();
   });
 

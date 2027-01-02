@@ -1,6 +1,7 @@
 import {
   ChevronRight,
   Flag,
+  GraduationCap,
   Lock,
   RefreshCw,
   ShieldCheck,
@@ -14,6 +15,7 @@ import { StatePanel } from '../../components/ui/StatePanel';
 import { StatusBadge, type StatusBadgeTone } from '../../components/ui/StatusBadge';
 import { getFirebaseClient } from '../../lib/firebase/client';
 import { useAuth } from '../auth/AuthContext';
+import { isPermissionDeniedError } from '../auth/authHelpers';
 import type { ChallengePlatform } from '../challenges/challengeValidation';
 import { loadPulseOverview, type PulseOverview } from './pulseService';
 
@@ -63,7 +65,7 @@ function formatError(error: unknown): string {
 }
 
 export function PulseView({ onNavigate, onOpenChallenge }: PulseViewProps) {
-  const { access } = useAuth();
+  const { access, refreshMembership } = useAuth();
   const uid = access.state === 'active-member' ? access.uid : null;
   const teamId = access.state === 'active-member' ? access.teamId : null;
   const isAdmin = access.state === 'active-member' && access.role === 'admin';
@@ -83,10 +85,13 @@ export function PulseView({ onNavigate, onOpenChallenge }: PulseViewProps) {
     } catch (err) {
       setOverview(null);
       setError(formatError(err));
+      if (isPermissionDeniedError(err)) {
+        void refreshMembership();
+      }
     } finally {
       setLoading(false);
     }
-  }, [uid, teamId]);
+  }, [uid, teamId, refreshMembership]);
 
   // Clear in-memory state immediately on account/team switch or unmount.
   useEffect(() => {
@@ -146,14 +151,24 @@ export function PulseView({ onNavigate, onOpenChallenge }: PulseViewProps) {
             Refresh
           </Button>
           {onNavigate ? (
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => onNavigate('arena')}
-            >
-              <Swords className="h-3.5 w-3.5" aria-hidden="true" />
-              Open Arena
-            </Button>
+            <>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => onNavigate('arena')}
+              >
+                <Swords className="h-3.5 w-3.5" aria-hidden="true" />
+                Open Arena
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => onNavigate('academia')}
+              >
+                <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
+                Open Academia
+              </Button>
+            </>
           ) : null}
           {onNavigate && isAdmin ? (
             <Button

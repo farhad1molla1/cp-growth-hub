@@ -6,17 +6,21 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:emulator": "node scripts/dev-emulator.mjs",
+    "seed:emulator": "node scripts/seed-local-emulator.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "typecheck:tests": "tsc -p tsconfig.rules-test.json --noEmit",
     "test:unit": "vitest run --config vitest.unit.config.ts",
-    "test:auth-emulator": "firebase emulators:exec --only auth,firestore --project demo-cp-growth-hub \"vitest run --config vitest.auth-emulator.config.ts\"",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-cp-growth-hub \"vitest run\"",
-    "test:rules:raw": "vitest run"
+    "test:auth-emulator": "firebase emulators:exec --only auth,firestore --project demo-cp-growth-hub-auth-test --config firebase.auth-test.json \"npx vitest run --config vitest.auth-emulator.config.ts\"",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-cp-growth-hub-rules --config firebase.rules-test.json \"npx vitest run\"",
+    "test:rules:raw": "vitest run",
+    "test:e2e": "firebase emulators:exec --only auth,firestore --project demo-cp-growth-hub-e2e --config firebase.e2e-test.json \"npx playwright test\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.10.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

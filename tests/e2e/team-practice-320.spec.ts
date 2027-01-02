@@ -1,0 +1,204 @@
+import { expect, test } from '@playwright/test';
+import { resolveIsolatedE2eEmulatorConfig } from './e2eEmulatorEnv';
+
+const {
+  projectId: PROJECT_ID,
+  authEmulatorUrl: AUTH_EMULATOR_URL,
+  firestoreEmulatorUrl: FIRESTORE_EMULATOR_URL,
+} = resolveIsolatedE2eEmulatorConfig();
+
+const TEAM_ID = 'team-e2e-320';
+const SESSION_ID = 'sess-e2e-320';
+const PASSWORD = 'TestPassword-123!';
+const MEMBER_EMAIL = 'e2e-320-member@team.test';
+
+const str = (v: string) => ({ stringValue: v });
+const int = (v: number) => ({ integerValue: String(v) });
+const ts = (iso: string) => ({ timestampValue: iso });
+
+async function clearEmulators(): Promise<void> {
+  await fetch(
+    `${AUTH_EMULATOR_URL}/emulator/v1/projects/${PROJECT_ID}/accounts`,
+    { method: 'DELETE' },
+  );
+  await fetch(
+    `${FIRESTORE_EMULATOR_URL}/emulator/v1/projects/${PROJECT_ID}/databases/(default)/documents`,
+    { method: 'DELETE' },
+  );
+}
+
+async function createVerifiedMember(): Promise<string> {
+  const res = await fetch(
+    `${AUTH_EMULATOR_URL}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-api-key`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: MEMBER_EMAIL,
+        password: PASSWORD,
+        displayName: 'E2E 320 Member',
+        returnSecureToken: true,
+      }),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(`Failed to create user: ${res.status}`);
+  }
+  const data = (await res.json()) as { localId: string; idToken: string };
+  await fetch(
+    `${AUTH_EMULATOR_URL}/identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=demo-api-key`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ requestType: 'VERIFY_EMAIL', idToken: data.idToken }),
+    },
+  );
+  const oobRes = await fetch(
+    `${AUTH_EMULATOR_URL}/emulator/v1/projects/${PROJECT_ID}/oobCodes`,
+  );
+  const oobData = (await oobRes.json()) as {
+    oobCodes?: Array<{ email?: string; requestType?: string; oobCode?: string }>;
+  };
+  const match = (oobData.oobCodes ?? [])
+    .reverse()
+    .find(
+      (e) =>
+        e.email?.toLowerCase() === MEMBER_EMAIL.toLowerCase() &&
+        e.requestType === 'VERIFY_EMAIL',
+    );
+  if (match?.oobCode) {
+    await fetch(
+      `${AUTH_EMULATOR_URL}/identitytoolkit.googleapis.com/v1/accounts:update?key=demo-api-key`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ oobCode: match.oobCode }),
+      },
+    );
+  }
+  return data.localId;
+}
+
+async function seedDoc(path: string, fields: Record<string, unknown>): Promise<void> {
+  const res = await fetch(
+    `${FIRESTORE_EMULATOR_URL}/v1/projects/${PROJECT_ID}/databases/(default)/documents/${path}`,
+    {
+      method: 'PATCH',
+      headers: {
+        'content-type': 'application/json',
+        Authorization: 'Bearer owner',
+      },
+      body: JSON.stringify({ fields }),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(`Failed to seed ${path}: ${res.status}`);
+  }
+}
+
+test.describe('TeamPracticeView 320px narrow mobile QA (isolated E2E)', () => {
+  test.use({ viewport: { width: 320, height: 720 } });
+
+  test('renders session, member-added problem, duplicate warning, and discussion without horizontal overflow at 320px', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (m) => {
+      if (m.type() === 'error') consoleErrors.push(m.text());
+    });
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+
+    await clearEmulators();
+    const memberUid = await createVerifiedMember();
+    const now = new Date().toISOString();
+
+    await seedDoc(`teams/${TEAM_ID}`, {
+      teamId: str(TEAM_ID),
+      name: str('Narrow Mobile QA Team'),
+      createdBy: str(memberUid),
+      createdAt: ts(now),
+      updatedAt: ts(now),
+      schemaVersion: int(1),
+    });
+    await seedDoc(`teamMembers/${memberUid}`, {
+      uid: str(memberUid),
+      teamId: str(TEAM_ID),
+      role: str('member'),
+      status: str('active'),
+      joinedAt: ts(now),
+      updatedAt: ts(now),
+      schemaVersion: int(1),
+    });
+    await seedDoc(`teams/${TEAM_ID}/sessions/${SESSION_ID}`, {
+      teamId: str(TEAM_ID),
+      createdBy: str(memberUid),
+      title: str('Weekly DP & Graph Practice'),
+      status: str('active'),
+      outcome: str(''),
+      scheduledStartAt: { nullValue: null },
+      startedAt: ts(now),
+      completedAt: { nullValue: null },
+      createdAt: ts(now),
+      updatedAt: ts(now),
+      schemaVersion: int(1),
+    });
+
+    const assertNoOverflow = async (label: string) => {
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, `Horizontal overflow at 320px (${label})`).toBeLessThanOrEqual(0);
+    };
+
+    await page.goto('/');
+    await page.getByLabel('Email', { exact: true }).fill(MEMBER_EMAIL);
+    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByRole('button', { name: /Open navigation/i })).toBeVisible();
+
+    // Navigate to Arena -> Team Practice
+    await page.getByRole('button', { name: /Open navigation/i }).click();
+    await page.getByRole('button', { name: /^Arena$/i }).first().click();
+    await page.getByRole('tab', { name: /Team/i }).click();
+    await expect(page.getByText('Weekly DP & Graph Practice')).toBeVisible();
+    await assertNoOverflow('session list');
+
+    // Open session details
+    await page.getByText('Weekly DP & Graph Practice').first().click();
+    await expect(page.getByRole('heading', { name: 'Shared problem list' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Session discussion' })).toBeVisible();
+    await expect(page.getByText(/No discussion notes yet/i)).toBeVisible();
+    await assertNoOverflow('empty session details');
+
+    // Add a problem with a real URL
+    await page.locator('#new-team-problem-title').fill('Tree Diameter');
+    await page.locator('#new-team-problem-url').fill('https://cses.fi/problemset/task/1131');
+    await page.getByRole('button', { name: 'Add problem' }).click();
+    await expect(page.getByText('Tree Diameter')).toBeVisible();
+    await expect(page.getByText(/Added by/i)).toBeVisible();
+    await assertNoOverflow('after adding problem');
+
+    // Duplicate URL warning
+    await page.locator('#new-team-problem-title').fill('Tree Diameter Duplicate');
+    await page.locator('#new-team-problem-url').fill('http://www.cses.fi/problemset/task/1131/#top');
+    await expect(page.getByText(/Duplicate link detected/i)).toBeVisible();
+    await assertNoOverflow('duplicate warning');
+    await page.locator('#new-team-problem-url').fill('');
+
+    // Empty message validation feedback
+    await page.getByRole('button', { name: 'Post message' }).click();
+    await expect(page.getByText(/Message cannot be empty/i)).toBeVisible();
+    await assertNoOverflow('message validation error');
+
+    // Post a long unbreakable token message to ensure wrapping holds at 320px
+    const longMsg = `Watch overflow: ${'A'.repeat(60)} and check edge cases.`;
+    await page.locator('#team-session-message-draft').fill(longMsg);
+    await page.getByRole('button', { name: 'Post message' }).click();
+    await expect(page.getByText(/Watch overflow:/i)).toBeVisible();
+    await assertNoOverflow('after posting long message');
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+});
