@@ -21,6 +21,8 @@ function makeMember(overrides: Partial<TeamMemberRecord> = {}): TeamMemberRecord
     joinedAtMs: 1_000,
     updatedAtMs: 1_000,
     invitationId: 'inv-1',
+    shareDisplayName: false,
+    sharedDisplayName: null,
     schemaVersion: 1,
     ...overrides,
   };
@@ -46,8 +48,39 @@ describe('Team members service helpers', () => {
       joinedAtMs: 1000,
       updatedAtMs: 2000,
       invitationId: 'inv-abc',
+      shareDisplayName: false,
+      sharedDisplayName: null,
       schemaVersion: 1,
     });
+
+    const withConsent = parseTeamMemberRecord('u2', {
+      uid: 'u2',
+      teamId: 'team-alpha',
+      role: 'member',
+      status: 'active',
+      joinedAt: fakeTimestamp(1000),
+      updatedAt: fakeTimestamp(2000),
+      shareDisplayName: true,
+      sharedDisplayName: 'Ada Lovelace',
+      schemaVersion: 1,
+    });
+    expect(withConsent?.shareDisplayName).toBe(true);
+    expect(withConsent?.sharedDisplayName).toBe('Ada Lovelace');
+
+    // Never surfaces stale sharedDisplayName when consent is false
+    const consentOff = parseTeamMemberRecord('u3', {
+      uid: 'u3',
+      teamId: 'team-alpha',
+      role: 'member',
+      status: 'active',
+      joinedAt: fakeTimestamp(1000),
+      updatedAt: fakeTimestamp(2000),
+      shareDisplayName: false,
+      sharedDisplayName: 'ShouldBeIgnored',
+      schemaVersion: 1,
+    });
+    expect(consentOff?.shareDisplayName).toBe(false);
+    expect(consentOff?.sharedDisplayName).toBeNull();
 
     const bootstrapAdmin = parseTeamMemberRecord('admin-1', {
       uid: 'admin-1',
@@ -128,7 +161,7 @@ describe('Team members service helpers', () => {
     ]);
   });
 
-  it('resolves display labels from current Admin, correlated invitation, or UID fallback', () => {
+  it('resolves display labels from consented shared name or neutral fallback (never exposing private emails)', () => {
     const invitations = [
       { id: 'inv-1', emailNormalized: 'invited@example.com' },
     ];
@@ -136,12 +169,17 @@ describe('Team members service helpers', () => {
 
     expect(
       resolveMemberDisplayLabel(
-        { uid: 'admin-uid', invitationId: null },
+        {
+          uid: 'admin-uid',
+          invitationId: null,
+          shareDisplayName: true,
+          sharedDisplayName: 'Team Admin',
+        },
         currentAdmin,
         invitations,
       ),
     ).toEqual({
-      primary: 'admin@example.com',
+      primary: 'Team Admin',
       isCurrentUser: true,
       isUidFallback: false,
       fullUid: 'admin-uid',
@@ -149,26 +187,55 @@ describe('Team members service helpers', () => {
 
     expect(
       resolveMemberDisplayLabel(
-        { uid: 'u-1', invitationId: 'inv-1' },
+        {
+          uid: 'admin-uid',
+          invitationId: null,
+          shareDisplayName: false,
+          sharedDisplayName: null,
+        },
         currentAdmin,
         invitations,
       ),
     ).toEqual({
-      primary: 'invited@example.com',
+      primary: 'You (name not shared)',
+      isCurrentUser: true,
+      isUidFallback: true,
+      fullUid: 'admin-uid',
+    });
+
+    // Does NOT expose another member's email even if invitation matches
+    expect(
+      resolveMemberDisplayLabel(
+        {
+          uid: 'u-1',
+          invitationId: 'inv-1',
+          shareDisplayName: false,
+          sharedDisplayName: null,
+        },
+        currentAdmin,
+        invitations,
+      ),
+    ).toEqual({
+      primary: `Member · ${truncateUid('u-1')}`,
       isCurrentUser: false,
-      isUidFallback: false,
+      isUidFallback: true,
       fullUid: 'u-1',
     });
 
     const longUid = 'abcdefghijklmnopqrstuvwxyz123456';
     expect(
       resolveMemberDisplayLabel(
-        { uid: longUid, invitationId: 'missing-inv' },
+        {
+          uid: longUid,
+          invitationId: 'missing-inv',
+          shareDisplayName: false,
+          sharedDisplayName: null,
+        },
         currentAdmin,
         invitations,
       ),
     ).toEqual({
-      primary: truncateUid(longUid),
+      primary: `Member · ${truncateUid(longUid)}`,
       isCurrentUser: false,
       isUidFallback: true,
       fullUid: longUid,

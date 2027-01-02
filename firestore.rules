@@ -356,7 +356,9 @@ service cloud.firestore {
       ];
       let allowed = [
         'uid', 'teamId', 'role', 'status',
-        'joinedAt', 'invitationId', 'updatedAt', 'schemaVersion'
+        'joinedAt', 'invitationId',
+        'shareDisplayName', 'sharedDisplayName',
+        'updatedAt', 'schemaVersion'
       ];
       return data.keys().hasAll(required)
         && data.keys().hasOnly(allowed)
@@ -366,6 +368,12 @@ service cloud.firestore {
         && data.status in ['active', 'removed']
         && data.joinedAt is timestamp
         && isValidOptionalString(data, 'invitationId', 1, 128)
+        && (!('shareDisplayName' in data) || data.shareDisplayName is bool)
+        && (
+          (('shareDisplayName' in data) && data.shareDisplayName == true)
+            ? (('sharedDisplayName' in data) && isValidNonBlankString(data.sharedDisplayName, 1, 80))
+            : !('sharedDisplayName' in data)
+        )
         && data.updatedAt is timestamp
         && data.schemaVersion is int && data.schemaVersion == 1;
     }
@@ -1520,14 +1528,24 @@ service cloud.firestore {
              request.resource.data.teamId
            );
 
-      // Admin removal of active member ONLY (never admin, never role change)
-      allow update: if isTeamAdmin(resource.data.teamId)
-        && isValidTeamMember(request.resource.data, memberUid)
-        && resource.data.role == 'member'
-        && resource.data.status == 'active'
-        && request.resource.data.status == 'removed'
-        && onlyChangedFields(['status', 'updatedAt'])
-        && request.resource.data.updatedAt == request.time;
+      allow update: if (
+          // Admin removal of active member ONLY (never admin, never role change)
+          isTeamAdmin(resource.data.teamId)
+          && isValidTeamMember(request.resource.data, memberUid)
+          && resource.data.role == 'member'
+          && resource.data.status == 'active'
+          && request.resource.data.status == 'removed'
+          && onlyChangedFields(['status', 'updatedAt'])
+          && request.resource.data.updatedAt == request.time
+        ) || (
+          // Owner self-update of consent and shared display name ONLY
+          isVerifiedEmail()
+          && request.auth.uid == memberUid
+          && resource.data.status == 'active'
+          && isValidTeamMember(request.resource.data, memberUid)
+          && onlyChangedFields(['shareDisplayName', 'sharedDisplayName', 'updatedAt'])
+          && request.resource.data.updatedAt == request.time
+        );
 
       allow delete: if false;
     }

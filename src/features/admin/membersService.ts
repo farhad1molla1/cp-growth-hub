@@ -23,6 +23,8 @@ export interface TeamMemberRecord {
   joinedAtMs: number | null;
   updatedAtMs: number | null;
   invitationId: string | null;
+  shareDisplayName: boolean;
+  sharedDisplayName: string | null;
   schemaVersion: 1;
 }
 
@@ -67,6 +69,14 @@ export function parseTeamMemberRecord(
   if (schemaVersion !== 1) return null;
 
   const invitationId = raw['invitationId'];
+  const shareDisplayName = raw['shareDisplayName'] === true;
+  const rawSharedName = raw['sharedDisplayName'];
+  const sharedDisplayName =
+    shareDisplayName &&
+    typeof rawSharedName === 'string' &&
+    rawSharedName.trim().length > 0
+      ? rawSharedName
+      : null;
 
   return {
     uid,
@@ -79,6 +89,8 @@ export function parseTeamMemberRecord(
       typeof invitationId === 'string' && invitationId.trim().length > 0
         ? invitationId
         : null,
+    shareDisplayName,
+    sharedDisplayName,
     schemaVersion: 1,
   };
 }
@@ -114,42 +126,42 @@ export function truncateUid(uid: string): string {
 }
 
 /**
- * Resolves a member display label strictly from existing trusted data:
- * 1. Authenticated Admin email (with isCurrentUser flag)
- * 2. Correlated invitation emailNormalized via invitationId
- * 3. Truncated UID fallback (never reads private users/{uid})
+ * Resolves a member display label strictly honoring opt-in consent:
+ * 1. Consented `sharedDisplayName` when `shareDisplayName === true`.
+ * 2. Neutral fallback (`Member · <shortUid>`) — never exposes another member's
+ *    private email address as a fallback.
  */
 export function resolveMemberDisplayLabel(
-  member: Pick<TeamMemberRecord, 'uid' | 'invitationId'>,
+  member: Pick<
+    TeamMemberRecord,
+    'uid' | 'invitationId' | 'shareDisplayName' | 'sharedDisplayName'
+  >,
   currentAdmin: { uid: string; email: string | null },
-  invitations: readonly Pick<InvitationRecord, 'id' | 'emailNormalized'>[],
+  _invitations: readonly Pick<InvitationRecord, 'id' | 'emailNormalized'>[],
 ): MemberDisplayLabel {
   const isCurrentUser = member.uid === currentAdmin.uid;
 
-  if (isCurrentUser && currentAdmin.email) {
+  if (member.shareDisplayName && member.sharedDisplayName) {
     return {
-      primary: currentAdmin.email,
-      isCurrentUser: true,
+      primary: member.sharedDisplayName,
+      isCurrentUser,
       isUidFallback: false,
       fullUid: member.uid,
     };
   }
 
-  if (member.invitationId) {
-    const matched = invitations.find((inv) => inv.id === member.invitationId);
-    if (matched) {
-      return {
-        primary: matched.emailNormalized,
-        isCurrentUser,
-        isUidFallback: false,
-        fullUid: member.uid,
-      };
-    }
+  if (isCurrentUser) {
+    return {
+      primary: 'You (name not shared)',
+      isCurrentUser: true,
+      isUidFallback: true,
+      fullUid: member.uid,
+    };
   }
 
   return {
-    primary: truncateUid(member.uid),
-    isCurrentUser,
+    primary: `Member · ${truncateUid(member.uid)}`,
+    isCurrentUser: false,
     isUidFallback: true,
     fullUid: member.uid,
   };

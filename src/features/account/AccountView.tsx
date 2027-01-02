@@ -9,14 +9,16 @@ import { getFirebaseClient } from '../../lib/firebase/client';
 import { useAuth } from '../auth/AuthContext';
 import {
   DISPLAY_NAME_MAX,
-  getUserDisplayName,
-  saveUserDisplayName,
+  getUserProfileState,
+  saveUserDisplayNameAndSharing,
   validateDisplayName,
 } from './profileService';
 
 export function AccountView() {
   const { access, signOut, requestPasswordReset } = useAuth();
   const [displayName, setDisplayName] = useState('');
+  const [shareDisplayName, setShareDisplayName] = useState(false);
+  const [persistedShareDisplayName, setPersistedShareDisplayName] = useState(false);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
@@ -34,15 +36,21 @@ export function AccountView() {
     setProfileError(null);
     if (!uid) {
       setDisplayName('');
+      setShareDisplayName(false);
+      setPersistedShareDisplayName(false);
       return;
     }
     setProfileLoading(true);
-    void getUserDisplayName(getFirebaseClient().db, uid)
-      .then((name) => {
-        if (active) setDisplayName(name);
+    void getUserProfileState(getFirebaseClient().db, uid)
+      .then((profile) => {
+        if (active) {
+          setDisplayName(profile.displayName);
+          setShareDisplayName(profile.shareDisplayName);
+          setPersistedShareDisplayName(profile.shareDisplayName);
+        }
       })
       .catch(() => {
-        if (active) setProfileError('Unable to load display name.');
+        if (active) setProfileError('Unable to load display name settings.');
       })
       .finally(() => {
         if (active) setProfileLoading(false);
@@ -64,19 +72,25 @@ export function AccountView() {
     }
     setProfileSaving(true);
     try {
-      const saved = await saveUserDisplayName(
-        getFirebaseClient().db,
+      const saved = await saveUserDisplayNameAndSharing(getFirebaseClient().db, {
         uid,
         email,
         displayName,
+        shareDisplayName,
+      });
+      setDisplayName(saved.displayName);
+      setShareDisplayName(saved.shareDisplayName);
+      setPersistedShareDisplayName(saved.shareDisplayName);
+      setProfileNotice(
+        saved.shareDisplayName
+          ? 'Display name saved and shared with active team members.'
+          : 'Display name saved privately. It is not shared with your team.',
       );
-      setDisplayName(saved);
-      setProfileNotice('Display name updated.');
     } catch (error) {
       setProfileError(
         error instanceof Error
           ? error.message
-          : 'Unable to update display name.',
+          : 'Unable to update display name settings.',
       );
     } finally {
       setProfileSaving(false);
@@ -151,7 +165,7 @@ export function AccountView() {
 
         <form
           onSubmit={(e) => void handleSaveDisplayName(e)}
-          className="mt-5 border-t border-line-subtle pt-4"
+          className="mt-5 space-y-3 border-t border-line-subtle pt-4"
         >
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <Input
@@ -171,16 +185,39 @@ export function AccountView() {
               disabled={profileLoading || profileSaving}
               className="self-start sm:self-end sm:min-h-[38px]"
             >
-              {profileSaving ? 'Saving...' : 'Save name'}
+              {profileSaving ? 'Saving...' : 'Save profile'}
             </Button>
           </div>
+
+          <div className="rounded-control border border-line-subtle bg-surface-2/60 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-content-primary">
+                <input
+                  id="account-share-display-name"
+                  type="checkbox"
+                  checked={shareDisplayName}
+                  onChange={(e) => setShareDisplayName(e.target.checked)}
+                  disabled={profileLoading || profileSaving}
+                  className="h-4 w-4 rounded border-line-strong text-accent focus:ring-accent"
+                />
+                Share display name with active team members
+              </label>
+              <StatusBadge tone={persistedShareDisplayName ? 'accent' : 'neutral'}>
+                {persistedShareDisplayName ? 'Shared with team' : 'Private — not shared'}
+              </StatusBadge>
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-content-muted">
+              Optional and off by default. When enabled, only your display name is visible to active members of your team. Your email address and private practice data are never shared. Turning this off removes your shared display name immediately.
+            </p>
+          </div>
+
           {profileNotice ? (
-            <p role="status" className="mt-2 text-xs font-medium text-success">
+            <p role="status" className="text-xs font-medium text-success">
               {profileNotice}
             </p>
           ) : null}
           {profileError ? (
-            <p role="alert" className="mt-2 text-xs font-medium text-danger">
+            <p role="alert" className="text-xs font-medium text-danger">
               {profileError}
             </p>
           ) : null}
