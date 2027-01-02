@@ -347,4 +347,155 @@ describe('v0.2.2 Collaborative Arena Firestore Rules', () => {
       }),
     );
   });
+
+  it('validates optional problemId reference integrity on session messages (v0.3-A)', async () => {
+    const m1Db = authDb(MEMBER_1);
+    const otherSessionId = 'sess-other';
+    const probA = 'prob-a';
+    const probOtherSession = 'prob-other-sess';
+    const probOtherTeam = 'prob-other-team';
+
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      const now = Timestamp.now();
+      await setDoc(doc(db, `teams/${TEAM_A}/sessions/${SESSION_ID}/problems/${probA}`), {
+        title: 'Problem A',
+        url: '',
+        order: 0,
+        addedBy: MEMBER_1,
+        createdAt: now,
+        updatedAt: now,
+      });
+      await setDoc(doc(db, `teams/${TEAM_A}/sessions/${otherSessionId}`), {
+        teamId: TEAM_A,
+        createdBy: ADMIN_A,
+        title: 'Other Session',
+        status: 'active',
+        outcome: '',
+        scheduledStartAt: null,
+        startedAt: now,
+        completedAt: null,
+        createdAt: now,
+        updatedAt: now,
+        schemaVersion: 1,
+      });
+      await setDoc(doc(db, `teams/${TEAM_A}/sessions/${otherSessionId}/problems/${probOtherSession}`), {
+        title: 'Other Session Problem',
+        url: '',
+        order: 0,
+        addedBy: MEMBER_1,
+        createdAt: now,
+        updatedAt: now,
+      });
+      await setDoc(doc(db, `teams/${TEAM_B}/sessions/${SESSION_ID}`), {
+        teamId: TEAM_B,
+        createdBy: MEMBER_B,
+        title: 'Team B Session',
+        status: 'active',
+        outcome: '',
+        scheduledStartAt: null,
+        startedAt: now,
+        completedAt: null,
+        createdAt: now,
+        updatedAt: now,
+        schemaVersion: 1,
+      });
+      await setDoc(doc(db, `teams/${TEAM_B}/sessions/${SESSION_ID}/problems/${probOtherTeam}`), {
+        title: 'Team B Problem',
+        url: '',
+        order: 0,
+        addedBy: MEMBER_B,
+        createdAt: now,
+        updatedAt: now,
+      });
+    });
+
+    const msgBase = `teams/${TEAM_A}/sessions/${SESSION_ID}/messages`;
+
+    // Valid problem-specific message referencing existing problem in same team+session
+    await assertSucceeds(
+      setDoc(doc(m1Db, `${msgBase}/msg-valid-prob`), {
+        teamId: TEAM_A,
+        sessionId: SESSION_ID,
+        authorUid: MEMBER_1,
+        body: 'Great edge case on Problem A!',
+        problemId: probA,
+        createdAt: serverTimestamp(),
+        schemaVersion: 1,
+      }),
+    );
+
+    // Valid legacy session-wide message (no problemId)
+    await assertSucceeds(
+      setDoc(doc(m1Db, `${msgBase}/msg-legacy`), {
+        teamId: TEAM_A,
+        sessionId: SESSION_ID,
+        authorUid: MEMBER_1,
+        body: 'Session-wide note.',
+        createdAt: serverTimestamp(),
+        schemaVersion: 1,
+      }),
+    );
+
+    // Missing problem reference rejected
+    await assertFails(
+      setDoc(doc(m1Db, `${msgBase}/msg-missing-prob`), {
+        teamId: TEAM_A,
+        sessionId: SESSION_ID,
+        authorUid: MEMBER_1,
+        body: 'Missing ref',
+        problemId: 'does-not-exist',
+        createdAt: serverTimestamp(),
+        schemaVersion: 1,
+      }),
+    );
+
+    // Cross-session problem reference rejected
+    await assertFails(
+      setDoc(doc(m1Db, `${msgBase}/msg-cross-sess`), {
+        teamId: TEAM_A,
+        sessionId: SESSION_ID,
+        authorUid: MEMBER_1,
+        body: 'Wrong session',
+        problemId: probOtherSession,
+        createdAt: serverTimestamp(),
+        schemaVersion: 1,
+      }),
+    );
+
+    // Cross-team problem reference rejected
+    await assertFails(
+      setDoc(doc(m1Db, `${msgBase}/msg-cross-team-prob`), {
+        teamId: TEAM_A,
+        sessionId: SESSION_ID,
+        authorUid: MEMBER_1,
+        body: 'Wrong team problem',
+        problemId: probOtherTeam,
+        createdAt: serverTimestamp(),
+        schemaVersion: 1,
+      }),
+    );
+
+    // Invalid problemId types, blankness, length, and slash path traversal rejected
+    for (const [idx, badId] of [
+      '',
+      '   ',
+      null,
+      123,
+      'x'.repeat(129),
+      `../${otherSessionId}/problems/${probOtherSession}`,
+    ].entries()) {
+      await assertFails(
+        setDoc(doc(m1Db, `${msgBase}/msg-bad-id-${idx}`), {
+          teamId: TEAM_A,
+          sessionId: SESSION_ID,
+          authorUid: MEMBER_1,
+          body: 'Invalid problemId',
+          problemId: badId,
+          createdAt: serverTimestamp(),
+          schemaVersion: 1,
+        }),
+      );
+    }
+  });
 });

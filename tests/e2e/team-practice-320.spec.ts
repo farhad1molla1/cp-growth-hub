@@ -175,7 +175,7 @@ test.describe('TeamPracticeView 320px narrow mobile QA (isolated E2E)', () => {
     await page.locator('#new-team-problem-title').fill('Tree Diameter');
     await page.locator('#new-team-problem-url').fill('https://cses.fi/problemset/task/1131');
     await page.getByRole('button', { name: 'Add problem' }).click();
-    await expect(page.getByText('Tree Diameter')).toBeVisible();
+    await expect(page.getByRole('paragraph').filter({ hasText: 'Tree Diameter' }).first()).toBeVisible();
     await expect(page.getByText(/Added by/i)).toBeVisible();
     await assertNoOverflow('after adding problem');
 
@@ -197,6 +197,65 @@ test.describe('TeamPracticeView 320px narrow mobile QA (isolated E2E)', () => {
     await page.getByRole('button', { name: 'Post message' }).click();
     await expect(page.getByText(/Watch overflow:/i)).toBeVisible();
     await assertNoOverflow('after posting long message');
+
+    // Post a problem-specific message and verify filtering (v0.3-A)
+    await page.locator('#team-session-message-problem').selectOption({ label: 'Tree Diameter' });
+    await page.locator('#team-session-message-draft').fill('Double BFS works cleanly here.');
+    await page.getByRole('button', { name: 'Post message' }).click();
+    await expect(page.getByText('Double BFS works cleanly here.')).toBeVisible();
+    await assertNoOverflow('after posting problem-specific message');
+
+    // Filter to problem-specific thread
+    await page.getByRole('group', { name: 'Filter discussion messages' }).getByRole('button', { name: 'Tree Diameter' }).click();
+    await expect(page.getByText('Double BFS works cleanly here.')).toBeVisible();
+    await expect(page.getByText(/Watch overflow:/i)).toBeHidden();
+    await assertNoOverflow('problem-specific filter');
+
+    // Filter to session-wide only
+    await page.getByRole('group', { name: 'Filter discussion messages' }).getByRole('button', { name: 'Session-wide' }).click();
+    await expect(page.getByText(/Watch overflow:/i)).toBeVisible();
+    await expect(page.getByText('Double BFS works cleanly here.')).toBeHidden();
+
+    // Return to all session messages
+    await page.getByRole('group', { name: 'Filter discussion messages' }).getByRole('button', { name: 'All session messages' }).click();
+    await expect(page.getByText(/Watch overflow:/i)).toBeVisible();
+    await expect(page.getByText('Double BFS works cleanly here.')).toBeVisible();
+    await assertNoOverflow('all messages filter');
+
+    // F1 regression: delete the problem currently selected in composer, confirm fallback to Session-wide, and post safely
+    await page.getByRole('button', { name: 'Remove Tree Diameter' }).click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(page.locator('#team-session-message-problem')).toHaveValue('');
+    await expect(page.getByText('Removed problem')).toBeVisible();
+    await page.locator('#team-session-message-draft').fill('After delete session-wide note.');
+    await page.getByRole('button', { name: 'Post message' }).click();
+    await expect(page.getByText('After delete session-wide note.')).toBeVisible();
+    await expect(page.getByText(/Permission denied/i)).toBeHidden();
+    await assertNoOverflow('after deleting selected problem and posting');
+
+    // v0.3-B Shared Problem Collections flow at 320px
+    await page.getByRole('button', { name: 'New collection' }).click();
+    await page.locator('#new-collection-title').fill('Greedy Warm-ups');
+    await page.getByRole('button', { name: 'Create collection' }).click();
+    await expect(page.getByRole('heading', { name: 'Greedy Warm-ups' })).toBeVisible();
+    await assertNoOverflow('after creating collection');
+
+    await page.locator('#new-collection-item-title').fill('Ferris Wheel');
+    await page.locator('#new-collection-item-url').fill('https://cses.fi/problemset/task/1090');
+    await page.getByRole('button', { name: 'Add to collection' }).click();
+    await expect(page.getByText('1 / 50 items')).toBeVisible();
+    await assertNoOverflow('after adding collection item');
+
+    await page.getByRole('button', { name: 'Import items' }).click();
+    await expect(page.getByText(/Imported 1 problem\(s\)/i)).toBeVisible();
+    await assertNoOverflow('after importing collection into session');
+
+    // v0.3-C Collaborative Warm-up preset at 320px
+    await page.getByRole('button', { name: 'Start warm-up session' }).click();
+    await expect(page.locator('#warmup-session-title')).toHaveValue('Greedy Warm-ups — Warm-up');
+    await page.getByRole('button', { name: 'Create warm-up session' }).click();
+    await expect(page.getByText(/Warm-up session created · Imported 1 problem\(s\)/i)).toBeVisible();
+    await assertNoOverflow('after starting collaborative warm-up session');
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);

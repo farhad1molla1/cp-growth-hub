@@ -200,6 +200,7 @@ export function parseTeamProblem(
 }
 
 export const TEAM_MESSAGE_MAX = 1000;
+export const TEAM_MESSAGE_PROBLEM_ID_MAX = 128;
 
 export interface TeamSessionMessageRecord {
   id: string;
@@ -207,6 +208,7 @@ export interface TeamSessionMessageRecord {
   sessionId: string;
   authorUid: string;
   body: string;
+  problemId?: string;
   createdAtMs: number | null;
   schemaVersion: 1;
 }
@@ -214,6 +216,35 @@ export interface TeamSessionMessageRecord {
 export function isValidTeamSessionMessageBody(body: string): boolean {
   const trimmed = body.trim();
   return trimmed.length >= 1 && body.length <= TEAM_MESSAGE_MAX;
+}
+
+export function isValidTeamMessageProblemId(
+  problemId: unknown,
+): problemId is string {
+  if (typeof problemId !== 'string') return false;
+  const trimmed = problemId.trim();
+  return (
+    trimmed.length >= 1 &&
+    problemId.length <= TEAM_MESSAGE_PROBLEM_ID_MAX &&
+    !problemId.includes('/')
+  );
+}
+
+/**
+ * Filters session discussion messages:
+ * - `'all'`: all messages (legacy session-wide and problem-specific)
+ * - `'session'`: session-wide messages only (no `problemId`)
+ * - any other string: messages matching that exact `problemId`
+ */
+export function filterTeamSessionMessages(
+  messages: readonly TeamSessionMessageRecord[],
+  filter: string,
+): TeamSessionMessageRecord[] {
+  if (filter === 'all') return [...messages];
+  if (filter === 'session') {
+    return messages.filter((msg) => !msg.problemId);
+  }
+  return messages.filter((msg) => msg.problemId === filter);
 }
 
 /**
@@ -277,12 +308,20 @@ export function parseTeamSessionMessage(
   if (typeof body !== 'string' || !isValidTeamSessionMessageBody(body)) return null;
   if (schemaVersion !== 1) return null;
 
+  const rawProblemId = raw['problemId'];
+  let problemId: string | undefined;
+  if (rawProblemId !== undefined) {
+    if (!isValidTeamMessageProblemId(rawProblemId)) return null;
+    problemId = rawProblemId;
+  }
+
   return {
     id,
     teamId,
     sessionId,
     authorUid,
     body,
+    ...(problemId !== undefined ? { problemId } : {}),
     createdAtMs: readTimestampMs(raw['createdAt']),
     schemaVersion: 1,
   };

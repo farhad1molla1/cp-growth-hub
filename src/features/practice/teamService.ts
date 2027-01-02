@@ -16,6 +16,7 @@ import {
 } from 'firebase/firestore';
 import {
   isValidParticipantStatus,
+  isValidTeamMessageProblemId,
   isValidTeamOutcome,
   isValidTeamProblemOrder,
   isValidTeamProblemTitle,
@@ -476,6 +477,7 @@ export async function createTeamSessionMessage(
   sessionId: string,
   authorUid: string,
   rawBody: string,
+  rawProblemId?: string,
 ): Promise<string> {
   const body = rawBody.trim();
   if (!isValidTeamSessionMessageBody(body)) {
@@ -483,11 +485,21 @@ export async function createTeamSessionMessage(
       'Message cannot be empty and must be 1000 characters or fewer.',
     );
   }
+  const hasProblemId = rawProblemId !== undefined && rawProblemId.trim().length > 0;
+  let problemId: string | undefined;
+  if (hasProblemId) {
+    const trimmedProblemId = rawProblemId!.trim();
+    if (!isValidTeamMessageProblemId(trimmedProblemId)) {
+      throw new TeamPracticeError('Select a valid session problem.');
+    }
+    problemId = trimmedProblemId;
+  }
   const ref = await addDoc(messagesCol(db, teamId, sessionId), {
     teamId,
     sessionId,
     authorUid,
     body,
+    ...(problemId !== undefined ? { problemId } : {}),
     createdAt: serverTimestamp(),
     schemaVersion: 1,
   });

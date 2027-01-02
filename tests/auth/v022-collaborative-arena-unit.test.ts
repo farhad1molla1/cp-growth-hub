@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   TEAM_MESSAGE_MAX,
+  TEAM_MESSAGE_PROBLEM_ID_MAX,
+  filterTeamSessionMessages,
   findDuplicateTeamProblem,
+  isValidTeamMessageProblemId,
   isValidTeamProblemUrl,
   isValidTeamSessionMessageBody,
   normalizeTeamProblemUrl,
@@ -107,5 +110,60 @@ describe('v0.2.2 Collaborative Arena validation & duplicate helpers', () => {
     expect(isValidTeamProblemUrl('javascript:alert(1)')).toBe(false);
     expect(isValidTeamProblemUrl('not a url')).toBe(false);
     expect(isValidTeamProblemUrl(`https://example.com/${'a'.repeat(500)}`)).toBe(false);
+  });
+
+  it('validates optional problemId and filters session-wide vs problem-specific messages', () => {
+    expect(isValidTeamMessageProblemId('prob-1')).toBe(true);
+    expect(isValidTeamMessageProblemId('a'.repeat(TEAM_MESSAGE_PROBLEM_ID_MAX))).toBe(true);
+    expect(isValidTeamMessageProblemId('')).toBe(false);
+    expect(isValidTeamMessageProblemId('   ')).toBe(false);
+    expect(isValidTeamMessageProblemId('bad/id')).toBe(false);
+    expect(isValidTeamMessageProblemId('a'.repeat(TEAM_MESSAGE_PROBLEM_ID_MAX + 1))).toBe(false);
+    expect(isValidTeamMessageProblemId(123)).toBe(false);
+
+    // Parses valid problem-specific message
+    expect(
+      parseTeamSessionMessage('m-prob', 't1', 's1', {
+        teamId: 't1',
+        sessionId: 's1',
+        authorUid: 'u1',
+        body: 'Try prefix sums here.',
+        problemId: 'prob-1',
+        createdAt: { toMillis: () => 1700000000001 },
+        schemaVersion: 1,
+      }),
+    ).toEqual({
+      id: 'm-prob',
+      teamId: 't1',
+      sessionId: 's1',
+      authorUid: 'u1',
+      body: 'Try prefix sums here.',
+      problemId: 'prob-1',
+      createdAtMs: 1700000000001,
+      schemaVersion: 1,
+    });
+
+    // Rejects invalid problemId on parse
+    expect(
+      parseTeamSessionMessage('m-bad', 't1', 's1', {
+        teamId: 't1',
+        sessionId: 's1',
+        authorUid: 'u1',
+        body: 'Bad ref',
+        problemId: '   ',
+        schemaVersion: 1,
+      }),
+    ).toBeNull();
+
+    const list = [
+      { id: 'm1', teamId: 't1', sessionId: 's1', authorUid: 'u1', body: 'General', createdAtMs: 1, schemaVersion: 1 as const },
+      { id: 'm2', teamId: 't1', sessionId: 's1', authorUid: 'u2', body: 'P1 note', problemId: 'p1', createdAtMs: 2, schemaVersion: 1 as const },
+      { id: 'm3', teamId: 't1', sessionId: 's1', authorUid: 'u1', body: 'Deleted P note', problemId: 'p-old', createdAtMs: 3, schemaVersion: 1 as const },
+    ];
+    expect(filterTeamSessionMessages(list, 'all').map((m) => m.id)).toEqual(['m1', 'm2', 'm3']);
+    expect(filterTeamSessionMessages(list, 'session').map((m) => m.id)).toEqual(['m1']);
+    expect(filterTeamSessionMessages(list, 'p1').map((m) => m.id)).toEqual(['m2']);
+    expect(filterTeamSessionMessages(list, 'p-old').map((m) => m.id)).toEqual(['m3']);
+    expect(filterTeamSessionMessages(list, 'missing').map((m) => m.id)).toEqual([]);
   });
 });

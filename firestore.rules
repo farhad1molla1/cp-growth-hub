@@ -509,6 +509,44 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function problemCollectionDocPath(teamId, collectionId) {
+      return /databases/$(database)/documents/teams/$(teamId)/problemCollections/$(collectionId);
+    }
+
+    function isValidProblemCollection(data, teamId) {
+      let required = [
+        'teamId', 'title', 'description', 'createdBy',
+        'status', 'createdAt', 'updatedAt', 'schemaVersion'
+      ];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(required)
+        && data.teamId is string && data.teamId == teamId
+        && isValidNonBlankString(data.title, 1, 120)
+        && isValidString(data.description, 0, 500)
+        && isValidString(data.createdBy, 1, 128)
+        && data.status in ['active', 'deleting']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.schemaVersion is int && data.schemaVersion == 1;
+    }
+
+    function isValidProblemCollectionItem(data) {
+      let required = [
+        'title', 'url', 'order', 'note',
+        'addedBy', 'createdAt', 'updatedAt', 'schemaVersion'
+      ];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(required)
+        && isValidNonBlankString(data.title, 1, 160)
+        && isValidOptionalUrl(data, 'url', 500)
+        && data.order is int && data.order >= 0
+        && isValidString(data.note, 0, 300)
+        && isValidString(data.addedBy, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.schemaVersion is int && data.schemaVersion == 1;
+    }
+
     function isValidParticipant(data, participantUid) {
       let required = ['uid', 'status', 'joinedAt', 'updatedAt'];
       return data.keys().hasAll(required)
@@ -524,12 +562,17 @@ service cloud.firestore {
         'teamId', 'sessionId', 'authorUid',
         'body', 'createdAt', 'schemaVersion'
       ];
+      let allowed = [
+        'teamId', 'sessionId', 'authorUid',
+        'body', 'problemId', 'createdAt', 'schemaVersion'
+      ];
       return data.keys().hasAll(required)
-        && data.keys().hasOnly(required)
+        && data.keys().hasOnly(allowed)
         && data.teamId is string && data.teamId == teamId
         && data.sessionId is string && data.sessionId == sessionId
         && isValidString(data.authorUid, 1, 128)
         && isValidNonBlankString(data.body, 1, 1000)
+        && (!('problemId' in data) || (isValidNonBlankString(data.problemId, 1, 128) && !data.problemId.matches('.*/.*')))
         && data.createdAt is timestamp
         && data.schemaVersion is int && data.schemaVersion == 1;
     }
@@ -1256,12 +1299,77 @@ service cloud.firestore {
             && get(sessionDocPath(teamId, sessionId)).data.status != 'deleting'
             && isValidTeamSessionMessage(request.resource.data, teamId, sessionId)
             && request.resource.data.authorUid == request.auth.uid
-            && request.resource.data.createdAt == request.time;
+            && request.resource.data.createdAt == request.time
+            && (!('problemId' in request.resource.data)
+                || exists(/databases/$(database)/documents/teams/$(teamId)/sessions/$(sessionId)/problems/$(request.resource.data.problemId)));
 
           allow update: if false;
 
           allow delete: if isTeamAdminFast(teamId)
             || (isActiveMemberFast(teamId) && resource.data.authorUid == request.auth.uid);
+        }
+      }
+
+      // Shared Problem Collections (v0.3-B)
+      match /problemCollections/{collectionId} {
+        allow read: if isActiveMemberFast(teamId);
+
+        allow create: if isActiveMemberFast(teamId)
+          && isValidProblemCollection(request.resource.data, teamId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.status == 'active'
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+
+        // Branch 1: normal edit by creator or Admin while active.
+        // Branch 2: deletion lock (active -> deleting) by creator or Admin.
+        allow update: if (
+            isActiveMemberFast(teamId)
+            && (resource.data.createdBy == request.auth.uid || isTeamAdminFast(teamId))
+            && resource.data.status == 'active'
+            && request.resource.data.status == 'active'
+            && isValidProblemCollection(request.resource.data, teamId)
+            && areImmutableFieldsUnchanged(['teamId', 'createdBy', 'createdAt', 'schemaVersion'])
+            && request.resource.data.updatedAt == request.time
+          ) || (
+            isActiveMemberFast(teamId)
+            && (resource.data.createdBy == request.auth.uid || isTeamAdminFast(teamId))
+            && resource.data.status == 'active'
+            && request.resource.data.status == 'deleting'
+            && onlyChangedFields(['status', 'updatedAt'])
+            && request.resource.data.updatedAt == request.time
+          );
+
+        allow delete: if isActiveMemberFast(teamId)
+          && (resource.data.createdBy == request.auth.uid || isTeamAdminFast(teamId))
+          && resource.data.status == 'deleting';
+
+        match /items/{itemId} {
+          allow read: if isActiveMemberFast(teamId);
+
+          allow create: if isActiveMemberFast(teamId)
+            && exists(problemCollectionDocPath(teamId, collectionId))
+            && get(problemCollectionDocPath(teamId, collectionId)).data.status == 'active'
+            && isValidProblemCollectionItem(request.resource.data)
+            && request.resource.data.addedBy == request.auth.uid
+            && request.resource.data.createdAt == request.time
+            && request.resource.data.updatedAt == request.time;
+
+          allow update: if isActiveMemberFast(teamId)
+            && exists(problemCollectionDocPath(teamId, collectionId))
+            && get(problemCollectionDocPath(teamId, collectionId)).data.status == 'active'
+            && (resource.data.addedBy == request.auth.uid
+                || get(problemCollectionDocPath(teamId, collectionId)).data.createdBy == request.auth.uid
+                || isTeamAdminFast(teamId))
+            && isValidProblemCollectionItem(request.resource.data)
+            && areImmutableFieldsUnchanged(['addedBy', 'createdAt', 'schemaVersion'])
+            && request.resource.data.updatedAt == request.time;
+
+          allow delete: if isActiveMemberFast(teamId)
+            && exists(problemCollectionDocPath(teamId, collectionId))
+            && (resource.data.addedBy == request.auth.uid
+                || get(problemCollectionDocPath(teamId, collectionId)).data.createdBy == request.auth.uid
+                || isTeamAdminFast(teamId));
         }
       }
 

@@ -26,6 +26,7 @@ import {
   summarizeParticipantStatuses,
   type TeamFilterStatus,
 } from './practiceHelpers';
+import { ProblemCollectionsPanel } from './ProblemCollectionsPanel';
 import {
   createTeamProblem,
   createTeamSession,
@@ -47,6 +48,7 @@ import {
   TEAM_MESSAGE_MAX,
   TEAM_SESSION_CREATE_STATUSES,
   TEAM_SESSION_STATUSES,
+  filterTeamSessionMessages,
   findDuplicateTeamProblem,
   isValidTeamOutcome,
   isValidTeamProblemTitle,
@@ -148,10 +150,30 @@ export function TeamPracticeView() {
   const [messages, setMessages] = useState<TeamSessionMessageRecord[]>([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [messagesError, setMessagesError] = useState<string | null>(null);
+  const [messageFilter, setMessageFilter] = useState<string>('all');
+  const [messageProblemId, setMessageProblemId] = useState<string>('');
   const [messageDraft, setMessageDraft] = useState('');
   const [sendingMessage, setSendingMessage] = useState(false);
   const [messageFormError, setMessageFormError] = useState<string | null>(null);
   const [deletingMessageId, setDeletingMessageId] = useState<string | null>(null);
+
+  const problemTitleById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of problems) {
+      map.set(p.id, p.title);
+    }
+    return map;
+  }, [problems]);
+
+  const effectiveMessageProblemId =
+    messageProblemId && problemTitleById.has(messageProblemId)
+      ? messageProblemId
+      : '';
+
+  const visibleMessages = useMemo(
+    () => filterTeamSessionMessages(messages, messageFilter),
+    [messages, messageFilter],
+  );
 
   const duplicateProblemWarning = useMemo(
     () => findDuplicateTeamProblem(problems, problemUrl),
@@ -251,6 +273,8 @@ export function TeamPracticeView() {
     setProblems([]);
     setParticipants([]);
     setMessages([]);
+    setMessageFilter('all');
+    setMessageProblemId('');
     setMessageDraft('');
     setMessagesError(null);
     setMessageFormError(null);
@@ -522,6 +546,7 @@ export function TeamPracticeView() {
         selectedSession.id,
         uid,
         messageDraft,
+        effectiveMessageProblemId || undefined,
       );
       setMessageDraft('');
       await refreshMessages(selectedSession.id);
@@ -1318,8 +1343,57 @@ export function TeamPracticeView() {
                   </Button>
                 </div>
                 <p className="mt-1 text-xs text-content-muted">
-                  Short text-only notes for this shared session (visible to active team members only).
+                  Short text-only notes for this shared session or a specific problem (visible to active team members only).
                 </p>
+
+                <div
+                  role="group"
+                  aria-label="Filter discussion messages"
+                  className="mt-3 flex flex-wrap gap-1.5"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={messageFilter === 'all'}
+                    onClick={() => setMessageFilter('all')}
+                    className={`rounded-control border px-2.5 py-1 text-xs font-medium transition-colors ${
+                      messageFilter === 'all'
+                        ? 'border-accent/40 bg-accent-subtle text-accent'
+                        : 'border-line-subtle bg-surface-1 text-content-secondary hover:bg-surface-2 hover:text-content-primary'
+                    }`}
+                  >
+                    All session messages
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={messageFilter === 'session'}
+                    onClick={() => setMessageFilter('session')}
+                    className={`rounded-control border px-2.5 py-1 text-xs font-medium transition-colors ${
+                      messageFilter === 'session'
+                        ? 'border-accent/40 bg-accent-subtle text-accent'
+                        : 'border-line-subtle bg-surface-1 text-content-secondary hover:bg-surface-2 hover:text-content-primary'
+                    }`}
+                  >
+                    Session-wide
+                  </button>
+                  {problems.map((p) => {
+                    const active = messageFilter === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setMessageFilter(p.id)}
+                        className={`max-w-full truncate rounded-control border px-2.5 py-1 text-xs font-medium transition-colors ${
+                          active
+                            ? 'border-accent/40 bg-accent-subtle text-accent'
+                            : 'border-line-subtle bg-surface-1 text-content-secondary hover:bg-surface-2 hover:text-content-primary'
+                        }`}
+                      >
+                        {p.title}
+                      </button>
+                    );
+                  })}
+                </div>
 
                 {messagesError ? (
                   <p
@@ -1334,25 +1408,44 @@ export function TeamPracticeView() {
                   <p className="mt-4 text-sm text-content-secondary">
                     Loading discussion...
                   </p>
-                ) : messages.length === 0 ? (
+                ) : visibleMessages.length === 0 ? (
                   <p className="mt-4 border-t border-line-subtle pt-4 text-sm text-content-secondary">
-                    No discussion notes yet. Share an observation or hint with your team.
+                    {messages.length === 0
+                      ? 'No discussion notes yet. Share an observation or hint with your team.'
+                      : 'No messages match the selected filter.'}
                   </p>
                 ) : (
                   <ul className="mt-4 space-y-2.5 border-t border-line-subtle pt-4">
-                    {messages.map((msg) => {
+                    {visibleMessages.map((msg) => {
                       const canDeleteMsg = isAdmin || msg.authorUid === uid;
+                      const problemTitle = msg.problemId
+                        ? problemTitleById.get(msg.problemId)
+                        : undefined;
                       return (
                         <li
                           key={msg.id}
                           className="rounded-control border border-line-subtle bg-surface-2/60 p-3"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-content-muted">
-                            <span className="font-mono">
-                              {msg.authorUid === uid
-                                ? 'You'
-                                : shortUid(msg.authorUid)}
-                            </span>
+                            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                              <span className="font-mono">
+                                {msg.authorUid === uid
+                                  ? 'You'
+                                  : shortUid(msg.authorUid)}
+                              </span>
+                              {msg.problemId ? (
+                                <StatusBadge
+                                  tone={problemTitle ? 'accent' : 'warning'}
+                                  className="max-w-full truncate"
+                                >
+                                  {problemTitle ?? 'Removed problem'}
+                                </StatusBadge>
+                              ) : (
+                                <StatusBadge tone="neutral">
+                                  Session-wide
+                                </StatusBadge>
+                              )}
+                            </div>
                             <div className="flex items-center gap-2">
                               <span className="font-mono tabular-nums">
                                 {formatDate(msg.createdAtMs)}
@@ -1384,6 +1477,21 @@ export function TeamPracticeView() {
                   className="mt-4 space-y-2.5 border-t border-line-subtle pt-4"
                   noValidate
                 >
+                  <Select
+                    id="team-session-message-problem"
+                    name="team-session-message-problem"
+                    label="Message scope"
+                    value={effectiveMessageProblemId}
+                    onChange={(e) => setMessageProblemId(e.target.value)}
+                    disabled={sendingMessage}
+                  >
+                    <option value="">Session-wide</option>
+                    {problems.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.title}
+                      </option>
+                    ))}
+                  </Select>
                   <Textarea
                     id="team-session-message-draft"
                     name="team-session-message-draft"
@@ -1417,6 +1525,25 @@ export function TeamPracticeView() {
           )}
         </section>
       </div>
+
+      <ProblemCollectionsPanel
+        teamId={teamId}
+        uid={uid}
+        isAdmin={isAdmin}
+        sessions={sessions}
+        onImported={(importedSessionId) => {
+          if (selectedSession?.id === importedSessionId) {
+            void refreshSessionDetails(importedSessionId);
+          } else {
+            setSelectedId(importedSessionId);
+          }
+        }}
+        onWarmupStarted={async (warmupSessionId) => {
+          await refreshSessions();
+          setSelectedId(warmupSessionId);
+          await refreshSessionDetails(warmupSessionId);
+        }}
+      />
     </div>
   );
 }

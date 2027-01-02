@@ -47,6 +47,7 @@ import {
   updateTeamProblem,
   updateTeamSession,
 } from '../../src/features/practice/teamService';
+import { filterTeamSessionMessages } from '../../src/features/practice/teamValidation';
 
 import { resolveIsolatedAuthEmulatorConfig } from './authEmulatorEnv';
 const _emu = resolveIsolatedAuthEmulatorConfig();
@@ -234,14 +235,59 @@ describe('Milestone 5: Team Practice permissions & boundaries (Emulators)', () =
     const adminUid = await verifyUserInEmulator('team-admin@example.test');
     await seedTeamMember(adminUid, 'admin', 'active');
 
-    await createTeamProblem(db, TEAM_ID, sessionId, adminUid, {
+    const adminProbId = await createTeamProblem(db, TEAM_ID, sessionId, adminUid, {
       title: 'Admin Added Problem',
       order: 1,
     });
     await createTeamSessionMessage(db, TEAM_ID, sessionId, adminUid, 'First note');
     await createTeamSessionMessage(db, TEAM_ID, sessionId, adminUid, 'Second note');
+    await createTeamSessionMessage(
+      db,
+      TEAM_ID,
+      sessionId,
+      adminUid,
+      'Problem-specific note',
+      adminProbId,
+    );
+    await expect(
+      createTeamSessionMessage(
+        db,
+        TEAM_ID,
+        sessionId,
+        adminUid,
+        'Missing problem ref',
+        'non-existent-problem',
+      ),
+    ).rejects.toThrow();
     const msgsBeforeDelete = await listTeamSessionMessages(db, TEAM_ID, sessionId);
-    expect(msgsBeforeDelete.map((m) => m.body)).toEqual(['First note', 'Second note']);
+    // Firestore breaks equal-timestamp ties by auto-generated document ID,
+    // so verify completeness, non-decreasing timestamps, scoping, and filtering
+    // rather than assuming strict insertion order within the same millisecond.
+    expect(msgsBeforeDelete).toHaveLength(3);
+    expect(new Set(msgsBeforeDelete.map((m) => m.body))).toEqual(
+      new Set(['First note', 'Second note', 'Problem-specific note']),
+    );
+    for (let i = 1; i < msgsBeforeDelete.length; i++) {
+      const prevMs = msgsBeforeDelete[i - 1]!.createdAtMs;
+      const currMs = msgsBeforeDelete[i]!.createdAtMs;
+      if (prevMs !== null && currMs !== null) {
+        expect(currMs).toBeGreaterThanOrEqual(prevMs);
+      }
+    }
+    const firstMsg = msgsBeforeDelete.find((m) => m.body === 'First note');
+    const secondMsg = msgsBeforeDelete.find((m) => m.body === 'Second note');
+    const probMsg = msgsBeforeDelete.find((m) => m.body === 'Problem-specific note');
+    expect(firstMsg?.problemId).toBeUndefined();
+    expect(secondMsg?.problemId).toBeUndefined();
+    expect(probMsg?.problemId).toBe(adminProbId);
+
+    expect(filterTeamSessionMessages(msgsBeforeDelete, 'all')).toHaveLength(3);
+    expect(
+      new Set(filterTeamSessionMessages(msgsBeforeDelete, 'session').map((m) => m.body)),
+    ).toEqual(new Set(['First note', 'Second note']));
+    expect(
+      filterTeamSessionMessages(msgsBeforeDelete, adminProbId).map((m) => m.body),
+    ).toEqual(['Problem-specific note']);
 
     await deleteTeamSessionAsAdmin(db, TEAM_ID, adminUid, sessionId);
 
